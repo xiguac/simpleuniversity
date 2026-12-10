@@ -2,6 +2,7 @@
 // 来源：官方 Web 端(class.pocketuni.net)与 app 内 H5(mobile.pocketuni.net/lesson) 已还原的请求构造逻辑
 
 import CryptoJS from 'crypto-js';
+import { Platform } from 'react-native';
 
 // 官方 JS 中还原的 AES-128-CBC 密钥（psk 数组原样字节，两端一致）
 const PSK_BYTES = [121, 121, 0, 19, 5, 49, 2, 43, 13, 17, 11, 9, 4, 29, 60, 11];
@@ -65,10 +66,12 @@ export function encryptPUSign(plain) {
 export function buildPuHeaders(token, sid, { needSign = false } = {}) {
   const headers = {
     'Content-Type': 'application/json',
-    Origin: 'https://class.pocketuni.net',
-    Referer: 'https://class.pocketuni.net/',
     Authorization: `Bearer ${token}:${sid}`,
   };
+  if (Platform.OS !== 'web') {
+    headers.Origin = 'https://class.pocketuni.net';
+    headers.Referer = 'https://class.pocketuni.net/';
+  }
   if (needSign) {
     headers['X-Sign'] = makeXSign('h5');
   }

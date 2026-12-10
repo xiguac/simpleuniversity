@@ -20,6 +20,7 @@ import StaffSignScreen from './src/screens/StaffSignScreen';
 import CreditScreen from './src/screens/CreditScreen';
 import CreditDetailScreen from './src/screens/CreditDetailScreen';
 import LiquidGlassTabBar from './src/LiquidGlassTabBarV2';
+import AppAlert from './src/components/AppAlert';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { ActivityOverlayProvider, ActivityNavigationBridge } from './src/context/ActivityOverlayContext';
 
@@ -180,7 +181,7 @@ function AppShell() {
   return (
     <ActivityOverlayProvider>
       <BackHandlerBridge navigationRef={navigationRef} />
-      <NavigationContainer ref={navigationRef}>
+      <NavigationContainer ref={navigationRef} documentTitle={{ formatter: (options, route) => options?.title ?? route?.name ?? '简校园' }}>
         <ActivityNavigationBridge />
         {isLoggedIn ? (
           <Stack.Navigator
@@ -214,12 +215,55 @@ function AppShell() {
 }
 
 export default function App() {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+
+    const viewportContent = 'width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover';
+    let meta = document.querySelector('meta[name="viewport"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'viewport';
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute('content', viewportContent);
+
+    const prevHtmlTouchAction = document.documentElement.style.touchAction;
+    const prevBodyTouchAction = document.body.style.touchAction;
+    document.documentElement.style.touchAction = 'pan-x pan-y';
+    document.body.style.touchAction = 'pan-x pan-y';
+
+    const preventGesture = (event) => event.preventDefault();
+    const preventPinch = (event) => {
+      if (event.touches?.length > 1) event.preventDefault();
+    };
+    const preventWheelZoom = (event) => {
+      if (event.ctrlKey || event.metaKey) event.preventDefault();
+    };
+
+    document.addEventListener('gesturestart', preventGesture, { passive: false });
+    document.addEventListener('gesturechange', preventGesture, { passive: false });
+    document.addEventListener('gestureend', preventGesture, { passive: false });
+    document.addEventListener('touchmove', preventPinch, { passive: false });
+    window.addEventListener('wheel', preventWheelZoom, { passive: false });
+
+    return () => {
+      document.documentElement.style.touchAction = prevHtmlTouchAction;
+      document.body.style.touchAction = prevBodyTouchAction;
+      document.removeEventListener('gesturestart', preventGesture);
+      document.removeEventListener('gesturechange', preventGesture);
+      document.removeEventListener('gestureend', preventGesture);
+      document.removeEventListener('touchmove', preventPinch);
+      window.removeEventListener('wheel', preventWheelZoom);
+    };
+  }, []);
+
   return (
     <SafeAreaProvider>
       <GlobalErrorBoundary>
         <AuthProvider>
           <AppShell />
         </AuthProvider>
+        <AppAlert />
       </GlobalErrorBoundary>
     </SafeAreaProvider>
   );

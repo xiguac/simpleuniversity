@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Dimensions, Easing, Platform, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Easing, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Brightness from 'expo-brightness';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
@@ -9,10 +9,11 @@ import { useAuth } from '../context/AuthContext';
 import { buildUserQrPlain, desEncrypt, fetchServerTimeSeconds, QR_TTL_SECONDS } from '../api/puExtra';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const { width } = Dimensions.get('window');
 const GLASS = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
 
 export default function QRScreen() {
+  const { width } = useWindowDimensions();
+  const qrSize = Math.max(120, Math.min(width - 40, 420) - 104);
   const { authFetchJson } = useAuth();
   const [qrValue, setQrValue] = useState('LOADING');
   const [timeLeft, setTimeLeft] = useState(QR_TTL_SECONDS);
@@ -155,6 +156,7 @@ export default function QRScreen() {
       let usedSystemBrightness = false;
 
       const updateBrightness = (brighten) => {
+        if (Platform.OS === 'web') return;
         brightnessTaskRef.current = brightnessTaskRef.current.then(async () => {
           if (brighten) {
             if (!active || AppState.currentState !== 'active') return;
@@ -209,7 +211,7 @@ export default function QRScreen() {
   }
 
   return (
-    <View style={styles.center}>
+    <ScrollView style={{ flex: 1, backgroundColor: '#f4f7f6' }} contentContainerStyle={styles.qrContent}>
       <View style={styles.qrCard}>
         <GlassFill radius={35} />
         <View style={styles.header}>
@@ -227,9 +229,9 @@ export default function QRScreen() {
             ]}
           >
             {qrValue !== 'LOADING' ? (
-              <QRCode value={qrValue} size={width * 0.55} color="#2c3e50" backgroundColor="white" quietZone={10} />
+              <QRCode value={qrValue} size={qrSize} color="#2c3e50" backgroundColor="white" quietZone={10} />
             ) : (
-              <View style={styles.qrLoadingBox}>
+              <View style={[styles.qrLoadingBox, { width: qrSize, height: qrSize }]}>
                 <ActivityIndicator color="#ccc" />
               </View>
             )}
@@ -262,17 +264,19 @@ export default function QRScreen() {
         </View>
       ) : (
         <View style={styles.tipsBox}>
-          <Text style={styles.tipsText}>提示：进入页面时已自动调高亮度，离开后会恢复</Text>
+          <Text style={styles.tipsText}>{Platform.OS === 'web' ? '出示身份码时，请手动调高屏幕亮度' : '提示：进入页面时已自动调高亮度，离开后会恢复'}</Text>
         </View>
       )}
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f4f7f6' },
+  qrContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 24 },
   qrCard: {
-    width: width * 0.85,
+    width: '100%',
+    maxWidth: 420,
     backgroundColor: nativeGlass ? 'rgba(255,255,255,0.5)' : 'white',
     borderRadius: 35,
     padding: 30,
@@ -288,7 +292,7 @@ const styles = StyleSheet.create({
   qrTitle: { fontSize: 24, fontWeight: 'bold', color: '#2ecc71', letterSpacing: 2 },
   qrContainer: { alignItems: 'center', justifyContent: 'center', width: '100%' },
   qrBorder: { padding: 10, borderWidth: 1, borderColor: '#f0f0f0', borderRadius: 20, backgroundColor: 'white' },
-  qrLoadingBox: { width: width * 0.55, height: width * 0.55, justifyContent: 'center', alignItems: 'center' },
+  qrLoadingBox: { justifyContent: 'center', alignItems: 'center' },
   progressBg: { width: '100%', height: 4, backgroundColor: '#f0f0f0', marginTop: 20, borderRadius: 2, overflow: 'hidden' },
   progressFill: {
     width: '100%',

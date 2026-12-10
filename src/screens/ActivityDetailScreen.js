@@ -57,6 +57,14 @@ export default function ActivityDetailScreen({ route }) {
     })();
   }, [activityId, authFetchJson]);
 
+  const confirmJoin = () => {
+    const title = baseInfo?.name ? `「${baseInfo.name}」` : '该活动';
+    Alert.alert('确认报名', `确定报名${title}吗？`, [
+      { text: '取消', style: 'cancel' },
+      { text: '确认报名', onPress: handleJoin },
+    ]);
+  };
+
   const handleJoin = async () => {
     setJoining(true);
     try {
@@ -246,7 +254,7 @@ export default function ActivityDetailScreen({ route }) {
           <GlassFill isInteractive={false} />
           <TouchableOpacity
             style={[styles.joinBtn, isJoined && styles.cancelBtn, !isJoined && (isEnded || isFull) && styles.joinBtnDisabled]}
-            onPress={isJoined ? handleCancel : handleJoin}
+            onPress={isJoined ? handleCancel : confirmJoin}
             disabled={joining || !isJoined && (isEnded || isFull)}
           >
             {joining ? (

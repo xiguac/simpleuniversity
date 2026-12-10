@@ -2,7 +2,6 @@
 import {
   ActivityIndicator,
   Alert,
-  Dimensions,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -16,13 +15,12 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as SecureStore from 'expo-secure-store';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import GlassFill, { nativeGlass } from '../ui/GlassFill';
 
-const { width } = Dimensions.get('window');
-
 // 记住登录信息的存储键
-// 密码等敏感信息用 expo-secure-store（iOS Keychain / Android Keystore 加密）
+// 原生端使用系统安全存储，Web 仅保存于当前浏览器本地。
 const REMEMBER_KEY = 'su_login_remember';
 
 export default function LoginScreen({ onLogin }) {
@@ -39,13 +37,12 @@ export default function LoginScreen({ onLogin }) {
   const [rememberMe, setRememberMe] = useState(false);
 
   useEffect(() => {
-    // 恢复"记住"的登录信息（expo-secure-store：iOS Keychain / Android Keystore 加密存储）
+    // 恢复当前设备上记住的登录信息。
     (async () => {
       try {
-        if (Platform.OS === 'web') {
-          return;
-        }
-        const raw = await SecureStore.getItemAsync(REMEMBER_KEY);
+        const raw = await (Platform.OS === 'web'
+          ? AsyncStorage.getItem(REMEMBER_KEY)
+          : SecureStore.getItemAsync(REMEMBER_KEY));
         if (!raw) {
           return;
         }
@@ -91,6 +88,18 @@ export default function LoginScreen({ onLogin }) {
     setFilteredSchools(schools.filter((school) => school.name && school.name.includes(text)));
   };
 
+  const toggleRemember = async () => {
+    setRememberMe(!rememberMe);
+    if (!rememberMe) return;
+    try {
+      if (Platform.OS === 'web') await AsyncStorage.removeItem(REMEMBER_KEY);
+      else await SecureStore.deleteItemAsync(REMEMBER_KEY);
+    } catch (error) {
+      console.error('Failed to clear login info:', error);
+      Alert.alert('清除失败', '无法清除本地登录凭据，请检查浏览器或设备的存储权限');
+    }
+  };
+
   const executeLogin = async () => {
     if (!selectedSchool || !username || !password) {
       Alert.alert('提示', '请选择学校并输入学号和密码');
@@ -105,11 +114,13 @@ export default function LoginScreen({ onLogin }) {
           'Content-Type': 'application/json',
           Accept: 'application/json, text/plain, */*',
           'Accept-Language': 'zh-CN,zh;q=0.9',
-          DNT: '1',
-          Origin: 'https://class.pocketuni.net',
-          Referer: 'https://class.pocketuni.net/',
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0',
+          ...(Platform.OS !== 'web' ? {
+            DNT: '1',
+            Origin: 'https://class.pocketuni.net',
+            Referer: 'https://class.pocketuni.net/',
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0',
+          } : {}),
         },
         body: JSON.stringify({
           sid: Number(selectedSchool.go_id),
@@ -121,20 +132,19 @@ export default function LoginScreen({ onLogin }) {
 
       const resJson = await response.json();
       if (resJson.code === 0) {
-        // 按勾选状态保存/清除"记住的登录信息"（iOS Keychain / Android Keystore 加密）
-        if (Platform.OS !== 'web') {
-          try {
-            if (rememberMe) {
-              await SecureStore.setItemAsync(
-                REMEMBER_KEY,
-                JSON.stringify({ school: selectedSchool, username, password })
-              );
-            } else {
-              await SecureStore.deleteItemAsync(REMEMBER_KEY);
-            }
-          } catch (storeError) {
-            console.error('Failed to save login info:', storeError);
+        // 按勾选状态保存/清除本地登录信息。
+        try {
+          if (rememberMe) {
+            const saved = JSON.stringify({ school: selectedSchool, username, password });
+            if (Platform.OS === 'web') await AsyncStorage.setItem(REMEMBER_KEY, saved);
+            else await SecureStore.setItemAsync(REMEMBER_KEY, saved);
+          } else {
+            if (Platform.OS === 'web') await AsyncStorage.removeItem(REMEMBER_KEY);
+            else await SecureStore.deleteItemAsync(REMEMBER_KEY);
           }
+        } catch (storeError) {
+          console.error('Failed to save login info:', storeError);
+          Alert.alert('保存失败', '无法保存本地登录凭据，下次打开时需要重新输入');
         }
         onLogin(resJson.data);
       } else {
@@ -156,8 +166,8 @@ export default function LoginScreen({ onLogin }) {
       >
         {/* ScrollView + keyboardShouldPersistTaps：修复 iOS 首次点击输入框无响应 */}
         <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={[styles.loginContainer, { flexGrow: 1 }]}
+          style={{ flex: 1, width: '100%' }}
+          contentContainerStyle={styles.loginContent}
           keyboardShouldPersistTaps="handled"
           bounces={false}
         >
@@ -195,7 +205,7 @@ export default function LoginScreen({ onLogin }) {
             />
           </View>
 
-          <TouchableOpacity style={styles.rememberRow} activeOpacity={0.7} onPress={() => setRememberMe((v) => !v)}>
+          <TouchableOpacity style={styles.rememberRow} activeOpacity={0.7} onPress={toggleRemember} accessibilityRole="checkbox" accessibilityState={{ checked: rememberMe }} aria-checked={rememberMe}>
             <Ionicons
               name={rememberMe ? 'checkbox' : 'square-outline'}
               size={20}
@@ -281,8 +291,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 18,
   },
+  loginContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+  },
   loginCard: {
-    width: width * 0.85,
+    width: '100%',
+    maxWidth: 420,
     backgroundColor: nativeGlass ? 'rgba(255,255,255,0.5)' : 'white',
     borderRadius: 30,
     overflow: 'hidden',
