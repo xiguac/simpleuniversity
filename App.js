@@ -19,6 +19,7 @@ import MyActivitiesScreen from './src/screens/MyActivitiesScreen';
 import StaffSignScreen from './src/screens/StaffSignScreen';
 import CreditScreen from './src/screens/CreditScreen';
 import CreditDetailScreen from './src/screens/CreditDetailScreen';
+import CreditRecognitionScreen, { CreditRecognitionDetailScreen } from './src/screens/CreditRecognitionScreen';
 import LiquidGlassTabBar from './src/LiquidGlassTabBarV2';
 import AppAlert from './src/components/AppAlert';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
@@ -205,6 +206,8 @@ function AppShell() {
             <Stack.Screen name="StaffSign" component={StaffSignScreen} options={{ title: '签到/签退', headerTransparent: false, statusBarStyle: 'dark' }} />
             <Stack.Screen name="Credit" component={CreditScreen} options={{ title: '实践学分' }} />
             <Stack.Screen name="CreditDetail" component={CreditDetailScreen} options={{ title: '学分明细' }} />
+            <Stack.Screen name="CreditRecognition" component={CreditRecognitionScreen} options={{ title: '学分认定' }} />
+            <Stack.Screen name="CreditRecognitionDetail" component={CreditRecognitionDetailScreen} options={{ title: '认定详情' }} />
           </Stack.Navigator>
         ) : (
           <LoginScreen onLogin={handleLogin} />

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -29,11 +30,17 @@ function fmtCredit(value) {
   return num.toFixed(2);
 }
 
-export default function CreditScreen() {
+export default function CreditScreen({ route }) {
+  const puType = Number(route?.params?.puType ?? 0);
+  const screenTitle = route?.params?.title || (puType === 1 ? '劳育成绩' : '实践学分');
   const navigation = useNavigation();
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   const { authFetchJson } = useAuth();
+
+  useEffect(() => {
+    navigation.setOptions({ title: screenTitle });
+  }, [navigation, screenTitle]);
 
   const [token, setToken] = useState('');
   const [sid, setSid] = useState('');
@@ -42,6 +49,8 @@ export default function CreditScreen() {
   const [categoryData, setCategoryData] = useState(null);
   const [years, setYears] = useState([]);
   const [year, setYear] = useState(0);
+  const [yearPicker, setYearPicker] = useState(false);
+  const [laborCategoryId, setLaborCategoryId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -74,24 +83,27 @@ export default function CreditScreen() {
   }, [authFetchJson, token, sid]);
 
   const loadIndex = useCallback(async (requestId) => {
-    if (!token || !sid) return;
+    if (!token || !sid) return null;
     try {
-      const json = await fetchCreditIndex(authFetchJson, token, sid, year);
-      if (requestId !== requestRef.current) return;
+      const json = await fetchCreditIndex(authFetchJson, token, sid, year, puType);
+      if (requestId !== requestRef.current) return null;
       if (json?.code === 0) {
         setIndexData(json.data || null);
+        return json.data || null;
       } else {
         setError(json?.message || '学分加载失败');
       }
     } catch (e) {
       if (requestId === requestRef.current && e.code !== 'AUTH_EXPIRED') setError(e?.message || '网络请求失败');
     }
-  }, [authFetchJson, token, sid, year]);
+    return null;
+  }, [authFetchJson, token, sid, year, puType]);
 
-  const loadCategory = useCallback(async (requestId) => {
+  const loadCategory = useCallback(async (requestId, categoryIdOverride) => {
     if (!token || !sid) return;
+    const activeCateId = categoryIdOverride !== undefined ? categoryIdOverride : laborCategoryId;
     try {
-      const json = await fetchCreditCategory(authFetchJson, token, sid, tab, year);
+      const json = await fetchCreditCategory(authFetchJson, token, sid, tab, year, puType, activeCateId);
       if (requestId !== requestRef.current) return;
       if (json?.code === 0) {
         setCategoryData(json.data || null);
@@ -105,7 +117,7 @@ export default function CreditScreen() {
         setError(e.message || '学分类别加载失败');
       }
     }
-  }, [authFetchJson, token, sid, tab, year]);
+  }, [authFetchJson, token, sid, tab, year, puType, laborCategoryId]);
 
   useEffect(() => {
     if (!token || !sid) return;
@@ -115,7 +127,16 @@ export default function CreditScreen() {
       setLoading(true);
       setRefreshing(false);
       setError('');
-      await Promise.all([loadIndex(requestId), loadCategory(requestId), loadYears()]);
+      const idxData = await loadIndex(requestId);
+      let nextCateId = laborCategoryId;
+      if (puType === 1 && Array.isArray(idxData?.creditCategory) && idxData.creditCategory.length > 0) {
+        const exists = idxData.creditCategory.some((c) => String(c.id) === String(nextCateId));
+        if (!exists) {
+          nextCateId = idxData.creditCategory[0].id;
+          if (active) setLaborCategoryId(nextCateId);
+        }
+      }
+      await Promise.all([loadCategory(requestId, nextCateId), loadYears()]);
       if (active && requestId === requestRef.current) setLoading(false);
     })();
     return () => {
@@ -161,7 +182,7 @@ export default function CreditScreen() {
         {/* 总览 */}
         <View style={styles.hero}>
           <GlassFill radius={24} />
-          <Text style={styles.heroLabel}>实践学分</Text>
+          <Text style={styles.heroLabel}>{screenTitle}</Text>
           <View style={styles.heroRow}>
             <Text style={styles.heroScore}>{totalCredit}</Text>
             <View style={styles.rankBox}>
@@ -184,35 +205,72 @@ export default function CreditScreen() {
           </View>
         </View>
 
-        {/* 学年 */}
-        {years.length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.yearRow}
-          >
+        {/* 学年下拉选择器 */}
+        {years.length > 0 ? (() => {
+          const dedupedYears = [];
+          const seenYear = new Set(['0', '全部']);
+          for (const item of years) {
+            const key = String(item.id);
+            if (!seenYear.has(key) && !seenYear.has(String(item.name || '').trim())) {
+              seenYear.add(key);
+              seenYear.add(String(item.name || '').trim());
+              dedupedYears.push(item);
+            }
+          }
+          const yearOptions = [{ id: 0, name: '全部' }, ...dedupedYears];
+          const currentYearLabel = yearOptions.find((y) => String(y.id) === String(year))?.name || '全部';
+          return (
             <TouchableOpacity
-              style={[styles.yearChip, year === 0 && styles.yearChipActive]}
-              onPress={() => setYear(0)}
-              activeOpacity={0.8}
+              style={styles.yearDropdown}
+              activeOpacity={0.75}
+              onPress={() => setYearPicker(true)}
             >
-              <Text style={[styles.yearText, year === 0 && styles.yearTextActive]}>全部</Text>
+              <GlassFill radius={16} />
+              <View style={styles.yearDropdownLeft}>
+                <Ionicons name="calendar-outline" size={16} color="#2ecc71" />
+                <Text style={styles.yearDropdownLabel}>学年筛选</Text>
+              </View>
+              <View style={styles.yearDropdownRight}>
+                <Text style={styles.yearDropdownValue}>{currentYearLabel}</Text>
+                <Ionicons name="chevron-down" size={16} color="#92a2a9" />
+              </View>
             </TouchableOpacity>
-            {years.map((item) => {
-              const active = String(year) === String(item.id);
-              return (
-                <TouchableOpacity
-                  key={String(item.id)}
-                  style={[styles.yearChip, active && styles.yearChipActive]}
-                  onPress={() => setYear(item.id)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[styles.yearText, active && styles.yearTextActive]}>{item.name}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        ) : null}
+          );
+        })() : null}
+
+        {/* 劳育分类 */}
+        {puType === 1 && Array.isArray(indexData?.creditCategory) && indexData.creditCategory.length > 0 ? (() => {
+          const dedupedCates = [];
+          const seenCate = new Set();
+          for (const cate of indexData.creditCategory) {
+            const key = `${cate.id}:${cate.title}`;
+            if (!seenCate.has(key)) {
+              seenCate.add(key);
+              dedupedCates.push(cate);
+            }
+          }
+          return (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.yearRow}
+            >
+              {dedupedCates.map((cate) => {
+                const active = String(laborCategoryId) === String(cate.id);
+                return (
+                  <TouchableOpacity
+                    key={String(cate.id)}
+                    style={[styles.yearChip, active && styles.yearChipActive]}
+                    activeOpacity={0.75}
+                    onPress={() => setLaborCategoryId(cate.id)}
+                  >
+                    <Text style={[styles.yearText, active && styles.yearTextActive]}>{cate.title}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          );
+        })() : null}
 
         {/* 活动类 / 成果类 */}
         <View style={styles.tabBar}>
@@ -251,6 +309,8 @@ export default function CreditScreen() {
                 item={item}
                 kind={tab}
                 year={year}
+                puType={puType}
+                creditCategoryId={laborCategoryId}
                 navigation={navigation}
               />
             ))
@@ -261,11 +321,51 @@ export default function CreditScreen() {
           学分于发放次日凌晨生效；点击分类可查看已发放 / 未发放明细。
         </Text>
       </ScrollView>
+
+      <Modal visible={yearPicker} transparent animationType="fade" onRequestClose={() => setYearPicker(false)}>
+        <Pressable style={styles.modalMask} onPress={() => setYearPicker(false)}>
+          <Pressable style={styles.sheet} onPress={() => {}}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>选择学年</Text>
+            <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false}>
+              {(() => {
+                const dedupedYears = [];
+                const seenYear = new Set(['0', '全部']);
+                for (const item of years) {
+                  const key = String(item.id);
+                  if (!seenYear.has(key) && !seenYear.has(String(item.name || '').trim())) {
+                    seenYear.add(key);
+                    seenYear.add(String(item.name || '').trim());
+                    dedupedYears.push(item);
+                  }
+                }
+                return [{ id: 0, name: '全部' }, ...dedupedYears].map((item) => {
+                  const active = String(year) === String(item.id);
+                  return (
+                    <TouchableOpacity
+                      key={String(item.id)}
+                      style={[styles.sheetItem, active && styles.sheetItemActive]}
+                      activeOpacity={0.75}
+                      onPress={() => {
+                        setYear(item.id);
+                        setYearPicker(false);
+                      }}
+                    >
+                      <Text style={[styles.sheetItemText, active && styles.sheetItemTextActive]}>{item.name}</Text>
+                      {active ? <Ionicons name="checkmark-circle" size={18} color="#2ecc71" /> : null}
+                    </TouchableOpacity>
+                  );
+                });
+              })()}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
 
-function CategoryRow({ item, kind, year, navigation }) {
+function CategoryRow({ item, kind, year, puType = 0, creditCategoryId = null, navigation }) {
   const [expanded, setExpanded] = useState(false);
   const children = Array.isArray(item.children) ? item.children.filter(Boolean) : [];
   const ids = Array.isArray(item.ids) ? item.ids : item.ids != null ? String(item.ids).split(',') : item.id != null ? [item.id] : [];
@@ -277,6 +377,8 @@ function CategoryRow({ item, kind, year, navigation }) {
       ids: targetIds,
       kind,
       year,
+      puType,
+      creditCategoryId,
       title: target?.name || item.name || '学分明细',
       credit: target?.credit ?? item.credit,
     });
@@ -419,4 +521,28 @@ const styles = StyleSheet.create({
   childCredit: { fontSize: 13, fontWeight: '700', color: '#e67e22' },
   emptyText: { fontSize: 12, color: '#92a2a9', textAlign: 'center', marginVertical: 26, lineHeight: 19 },
   footerHint: { fontSize: 11, color: '#a6b4ba', textAlign: 'center', marginTop: 16, lineHeight: 17 },
+  yearDropdown: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: nativeGlass ? 'rgba(255,255,255,0.5)' : 'white',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 14,
+    overflow: 'hidden',
+    elevation: 2,
+  },
+  yearDropdownLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  yearDropdownLabel: { fontSize: 13, fontWeight: '700', color: '#20323a' },
+  yearDropdownRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  yearDropdownValue: { fontSize: 13, fontWeight: '700', color: '#2ecc71' },
+  modalMask: { flex: 1, backgroundColor: 'rgba(15,28,33,0.45)', justifyContent: 'flex-end', paddingHorizontal: 12, paddingBottom: 24 },
+  sheet: { backgroundColor: 'white', borderRadius: 24, padding: 18, maxHeight: '75%' },
+  sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#b2c0c6', alignSelf: 'center', marginBottom: 14 },
+  sheetTitle: { fontSize: 17, fontWeight: '800', color: '#20323a', marginBottom: 12 },
+  sheetItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 13, paddingHorizontal: 14, borderRadius: 14, marginBottom: 6, backgroundColor: '#f6f9f8' },
+  sheetItemActive: { backgroundColor: '#e8f8f0' },
+  sheetItemText: { fontSize: 14, fontWeight: '600', color: '#2c3e50' },
+  sheetItemTextActive: { color: '#20323a', fontWeight: '700' },
 });

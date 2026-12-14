@@ -139,16 +139,26 @@ export async function fetchActivityDetail(authFetchJson, token, sid, activityId)
 
 // ---------- 实践学分 ----------
 
-export async function fetchCreditIndex(authFetchJson, token, sid, year = 0) {
-  return authFetchJson(`${PU_API}/apis/credit/index?year=${encodeURIComponent(year)}`, {
+export async function fetchPersonalCredit(authFetchJson, token, sid) {
+  return authFetchJson(`${PU_API}/apis/personal/new/credit`, {
+    method: 'POST',
+    headers: buildPuHeaders(token, sid),
+  });
+}
+
+export async function fetchCreditIndex(authFetchJson, token, sid, year = 0, puType = 0) {
+  const extra = Number(puType) !== 0 ? `&puType=${encodeURIComponent(puType)}` : '';
+  return authFetchJson(`${PU_API}/apis/credit/index?year=${encodeURIComponent(year)}${extra}`, {
     method: 'GET',
     headers: buildPuHeaders(token, sid),
   });
 }
 
-export async function fetchCreditCategory(authFetchJson, token, sid, kind, year = 0) {
+export async function fetchCreditCategory(authFetchJson, token, sid, kind, year = 0, puType = 0, creditCategoryId = null) {
   const path = kind === 'apply' ? 'apply' : 'activity';
-  return authFetchJson(`${PU_API}/apis/credit/${path}?year=${encodeURIComponent(year)}`, {
+  const extra = Number(puType) !== 0 ? `&puType=${encodeURIComponent(puType)}` : '';
+  const cate = creditCategoryId != null ? `&creditCategoryId=${encodeURIComponent(creditCategoryId)}` : '';
+  return authFetchJson(`${PU_API}/apis/credit/${path}?year=${encodeURIComponent(year)}${extra}${cate}`, {
     method: 'GET',
     headers: buildPuHeaders(token, sid),
   });
@@ -158,20 +168,24 @@ export async function fetchCreditRecords(
   authFetchJson,
   token,
   sid,
-  { kind = 'activity', type = 1, page = 1, limit = 20, ids = [], year = 0 } = {}
+  { kind = 'activity', type = 1, page = 1, limit = 20, ids = [], year = 0, puType = 0, creditCategoryId = null } = {}
 ) {
   const path = kind === 'apply' ? 'applyList' : 'activityList';
+  const payload = {
+    type,
+    page,
+    limit,
+    ids,
+    year: Number(year),
+    puType: Number(puType),
+  };
+  if (creditCategoryId != null) {
+    payload.creditCategoryId = Number(creditCategoryId);
+  }
   return authFetchJson(`${PU_API}/apis/credit/${path}`, {
     method: 'POST',
     headers: buildPuHeaders(token, sid),
-    body: JSON.stringify({
-      type,
-      page,
-      limit,
-      ids,
-      year: Number(year),
-      puType: 0,
-    }),
+    body: JSON.stringify(payload),
   });
 }
 
@@ -179,5 +193,47 @@ export async function fetchCreditYears(authFetchJson, token, sid) {
   return authFetchJson(`${PU_API}/apis/mapping/year-list`, {
     method: 'GET',
     headers: buildPuHeaders(token, sid),
+  });
+}
+
+// ---------- 成果/学分认定申请 ----------
+
+const AUDITOR_GROUP_MAP = { 0: 5, 1: 14, 2: 31, 3: 401 };
+
+export async function fetchApplyAuditorList(authFetchJson, token, sid, puType, formId) {
+  const groupId = AUDITOR_GROUP_MAP[Number(puType)] ?? 5;
+  const qs = formId != null ? `?applyFormId=${encodeURIComponent(formId)}` : '';
+  return authFetchJson(`${PU_API}/apis/mapping/auditor-list/${groupId}${qs}`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}:${sid}` },
+  });
+}
+
+export async function fetchOssToken(authFetchJson, token, sid) {
+  return authFetchJson(`${PU_API}/uc/oss/token`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}:${sid}` },
+  });
+}
+
+export async function registerAttachment(authFetchJson, token, sid, { name, path, attchType = 'college-green' }) {
+  return authFetchJson(`${PU_API}/uc/attach/upload`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}:${sid}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ list: [{ attchType, name, path }] }),
+  });
+}
+
+export async function submitApplyForm(authFetchJson, token, sid, payload) {
+  return authFetchJson(`${PU_API}/apis/apply/add`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}:${sid}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
   });
 }

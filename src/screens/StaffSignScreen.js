@@ -80,19 +80,7 @@ export default function StaffSignScreen() {
   const [groupName, setGroupName] = useState('');
   const [groupMembers, setGroupMembers] = useState(() => new Set());
   const [savingGroup, setSavingGroup] = useState(false);
-  const [bookExpanded, setBookExpanded] = useState(false);
-  const bookHeight = useSharedValue(0);
-  const bookProgress = useSharedValue(0);
-  useEffect(() => {
-    bookProgress.value = withTiming(bookExpanded ? 1 : 0, { duration: 180 });
-  }, [bookExpanded, bookProgress]);
-  const bookBodyStyle = useAnimatedStyle(() => ({
-    height: bookHeight.value * bookProgress.value,
-    opacity: bookProgress.value,
-  }));
-  const bookArrowStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${bookProgress.value * 180}deg` }],
-  }));
+  const [bookExpanded, setBookExpanded] = useState(true);
   const [exportText, setExportText] = useState('');
   const [copied, setCopied] = useState(false);
   const [query, setQuery] = useState('');
@@ -356,14 +344,14 @@ export default function StaffSignScreen() {
   );
 
   const openScanner = useCallback(async () => {
-    if (Platform.OS === 'web') {
-      Alert.alert('提示', '网页版暂不支持调用摄像头，请使用「从相册选择」');
+    if (Platform.OS === 'web' && (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia)) {
+      Alert.alert('无法调用摄像头', '请在 HTTPS 环境下使用支持摄像头的浏览器');
       return;
     }
     if (!permission?.granted) {
       const res = await requestPermission();
       if (!res?.granted) {
-        Alert.alert('没有相机权限', '请在系统设置中允许简校园使用相机');
+        Alert.alert('没有相机权限', Platform.OS === 'web' ? '请在浏览器地址栏中允许访问摄像头' : '请在系统设置中允许简校园使用相机');
         return;
       }
     }
@@ -373,10 +361,12 @@ export default function StaffSignScreen() {
 
   const pickFromGallery = useCallback(async () => {
     try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert('没有相册权限', '请在系统设置中允许简校园访问相册');
-        return;
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert('没有相册权限', '请在系统设置中允许简校园访问相册');
+          return;
+        }
       }
       const res = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
@@ -384,7 +374,19 @@ export default function StaffSignScreen() {
       });
       if (res.canceled || !res.assets?.length) return;
       if (Platform.OS === 'web') {
-        Alert.alert('提示', '网页版暂不支持从图片识别二维码');
+        if (typeof window === 'undefined' || !('BarcodeDetector' in window)) {
+          Alert.alert('提示', '当前浏览器不支持从图片识别二维码，请使用摄像头扫码');
+          return;
+        }
+        const blob = await (await fetch(res.assets[0].uri)).blob();
+        const bitmap = await createImageBitmap(blob);
+        const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+        const codes = await detector.detect(bitmap);
+        if (!codes?.length || !codes[0]?.rawValue) {
+          Alert.alert('未识别到二维码', '请选择清晰的身份码截图');
+          return;
+        }
+        await handleScannedText(codes[0].rawValue);
         return;
       }
       const results = await scanFromURLAsync(res.assets[0].uri, ['qr']);
@@ -644,98 +646,226 @@ export default function StaffSignScreen() {
               activeOpacity={0.8}
               accessibilityRole="button"
               accessibilityState={{ expanded: bookExpanded }}
-              onPress={() => {
-                setBookExpanded((value) => !value);
-              }}
+              onPress={() => setBookExpanded((value) => !value)}
             >
               <Text style={styles.cardTitle}>用户库 · {book.length}</Text>
-              <Animated.View style={bookArrowStyle}><Ionicons name="chevron-down" size={18} color="#92a2a9" /></Animated.View>
+              <Ionicons name={bookExpanded ? 'chevron-up' : 'chevron-down'} size={18} color="#92a2a9" />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.smallBtn} disabled={busy} onPress={() => {
-              setBookExpanded(true);
-              setBatchMode((value) => !value);
-              setSelectedGroup(null);
-              setSelectedIds(new Set());
-            }}>
-              <Text style={styles.smallBtnText}>{batchMode ? '取消多选' : '批量选择'}</Text>
+            <TouchableOpacity
+              style={[styles.smallBtn, batchMode && styles.smallBtnActive]}
+              disabled={busy}
+              onPress={() => {
+                setBookExpanded(true);
+                setBatchMode((value) => {
+                  const next = !value;
+                  if (!next) setSelectedIds(new Set());
+                  return next;
+                });
+              }}
+            >
+              <Text style={[styles.smallBtnText, batchMode && styles.smallBtnTextActive]}>
+                {batchMode ? '退出多选' : '批量选择'}
+              </Text>
             </TouchableOpacity>
           </View>
+
           <View style={styles.importRow}>
             <TouchableOpacity style={styles.importBtn} onPress={handleClipboardImport} disabled={busy} activeOpacity={0.8}>
-              <Ionicons name="clipboard-outline" size={18} color="#0f8f58" />
+              <Ionicons name="clipboard-outline" size={16} color="#2ecc71" />
               <Text style={styles.importText}>导入用户</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.importBtn} disabled={(!book.length && !groups.length) || busy} onPress={() => {
-              setBookExportText(JSON.stringify(buildExportPayload(book, groups), null, 2));
-              setBookCopied(false);
-            }} activeOpacity={0.8}>
-              <Ionicons name="copy-outline" size={18} color="#0f8f58" />
+            <TouchableOpacity
+              style={[styles.importBtn, (!book.length && !groups.length) && { opacity: 0.5 }]}
+              disabled={(!book.length && !groups.length) || busy}
+              onPress={() => {
+                setBookExportText(JSON.stringify(buildExportPayload(book, groups), null, 2));
+                setBookCopied(false);
+              }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="share-outline" size={16} color="#2ecc71" />
               <Text style={styles.importText}>导出用户库</Text>
             </TouchableOpacity>
-          </View>
-          <View style={styles.groupBar}>
-            <TouchableOpacity style={styles.groupSelector} disabled={busy} accessibilityLabel="选择批量操作分组" onPress={() => setGroupPicker(true)}>
-              <Ionicons name="people-outline" size={18} color="#0f8f58" />
-              <Text style={styles.groupSelectorText} numberOfLines={1}>{selectedGroup === null ? '选择分组批量操作' : selectedGroup}</Text>
-              <Ionicons name="chevron-down" size={16} color="#92a2a9" />
+            <TouchableOpacity
+              style={styles.importBtn}
+              disabled={busy}
+              onPress={() => { setEditingGroup(null); setGroupsOpen(true); }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="folder-outline" size={16} color="#2ecc71" />
+              <Text style={styles.importText}>管理分组</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.manageBtn} disabled={busy} onPress={() => { setEditingGroup(null); setGroupsOpen(true); }}><Text style={styles.smallBtnText}>管理分组</Text></TouchableOpacity>
           </View>
-          <Animated.View style={[styles.bookBody, bookBodyStyle]} pointerEvents={bookExpanded ? 'auto' : 'none'} accessibilityElementsHidden={!bookExpanded} importantForAccessibility={bookExpanded ? 'auto' : 'no-hide-descendants'}>
-            <View style={styles.bookBodyContent} onLayout={(event) => { bookHeight.value = event.nativeEvent.layout.height; }}>
+
+          {bookExpanded ? (
+            <View style={styles.bookSection}>
+              {groups.length > 0 ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.groupFilterRow}>
+                  <Pressable
+                    style={[styles.groupChip, selectedGroup === null && styles.groupChipActive]}
+                    onPress={() => setSelectedGroup(null)}
+                  >
+                    <Text style={[styles.groupChipText, selectedGroup === null && styles.groupChipTextActive]}>
+                      全部 ({book.length})
+                    </Text>
+                  </Pressable>
+                  {groups.map((group) => {
+                    const active = selectedGroup === group.name;
+                    const count = book.filter((u) => group.userIds.includes(u.id)).length;
+                    return (
+                      <Pressable
+                        key={group.name}
+                        style={[styles.groupChip, active && styles.groupChipActive]}
+                        onPress={() => setSelectedGroup(active ? null : group.name)}
+                      >
+                        <Text style={[styles.groupChipText, active && styles.groupChipTextActive]}>
+                          {group.name} ({count})
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
+
               <View style={styles.bookSearch}>
                 <Ionicons name="search-outline" size={18} color="#92a2a9" />
-                <TextInput style={styles.bookSearchInput} value={query} onChangeText={setQuery} placeholder="搜索姓名、学号或 UID" placeholderTextColor="#92a2a9" autoCorrect={false} autoCapitalize="none" />
+                <TextInput
+                  style={styles.bookSearchInput}
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="搜索姓名、学号或 UID"
+                  placeholderTextColor="#92a2a9"
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                />
+                {query ? (
+                  <TouchableOpacity onPress={() => setQuery('')} hitSlop={8}>
+                    <Ionicons name="close-circle" size={18} color="#92a2a9" />
+                  </TouchableOpacity>
+                ) : null}
               </View>
+
               {batchMode ? (
                 <View style={styles.batchBar}>
-                  <TouchableOpacity style={styles.textButton} disabled={busy || !filteredBook.length} onPress={() => setSelectedIds((previous) => {
-                    const next = new Set(previous);
-                    const allSelected = filteredBook.every((user) => next.has(user.id));
-                    filteredBook.forEach((user) => { if (allSelected) next.delete(user.id); else next.add(user.id); });
-                    return next;
-                  })}>
-                    <Text style={styles.smallBtnText}>全选当前结果</Text>
-                  </TouchableOpacity>
+                  <View style={styles.batchLeftActions}>
+                    <TouchableOpacity
+                      style={styles.textButton}
+                      disabled={busy || !filteredBook.length}
+                      onPress={() => setSelectedIds((previous) => {
+                        const next = new Set(previous);
+                        const allSelected = filteredBook.every((user) => next.has(user.id));
+                        filteredBook.forEach((user) => {
+                          if (allSelected) next.delete(user.id);
+                          else next.add(user.id);
+                        });
+                        return next;
+                      })}
+                    >
+                      <Text style={styles.smallBtnText}>
+                        {filteredBook.length && filteredBook.every((u) => selectedIds.has(u.id)) ? '取消全选' : '全选当前'}
+                      </Text>
+                    </TouchableOpacity>
+                    {selectedIds.size > 0 ? (
+                      <TouchableOpacity style={styles.textButton} onPress={() => setSelectedIds(new Set())}>
+                        <Text style={[styles.smallBtnText, { color: '#92a2a9' }]}>清空</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
                   <Text style={styles.selectionCount}>已选 {selectedIds.size} 人</Text>
                 </View>
               ) : null}
-              {currentUser ? (
+
+              {currentUser && !book.some((u) => String(u.id) === String(currentUser.id)) ? (
                 <TouchableOpacity style={styles.selfRow} onPress={handleAddSelf} disabled={busy} activeOpacity={0.8}>
                   <Ionicons name="person-add-outline" size={16} color="#e67e22" />
                   <Text style={styles.selfText}>将当前账号加入用户库</Text>
                 </TouchableOpacity>
               ) : null}
+
               {book.length === 0 ? (
                 <Text style={styles.emptyText}>让对方复制个人信息 JSON，点击「导入用户」保存到这里。</Text>
-              ) : filteredBook.length === 0 ? <Text style={styles.emptyText}>{selectedGroup !== null && !query.trim() ? '该分组暂无成员，可在“管理分组”中添加。' : '没有找到匹配的用户'}</Text> : filteredBook.map((user) => (
-                <View key={user.id} style={styles.userRow}>
-                  <TouchableOpacity style={styles.userMain} onPress={() => toggleUser(user)} disabled={busy} activeOpacity={0.7}>
-                    {batchMode ? <Ionicons name={selectedIds.has(user.id) ? 'checkbox' : 'square-outline'} size={22} color="#0f8f58" style={{ marginRight: 10 }} /> : null}
-                    <View style={styles.avatar}>
-                      <Text style={styles.avatarText}>{(user.realname || user.username || '?').slice(0, 1)}</Text>
+              ) : filteredBook.length === 0 ? (
+                <Text style={styles.emptyText}>
+                  {selectedGroup !== null && !query.trim() ? '该分组暂无成员，可在「管理分组」中添加。' : '没有找到匹配的用户'}
+                </Text>
+              ) : (
+                filteredBook.map((user) => {
+                  const isSelected = selectedIds.has(user.id);
+                  const userGroups = groups.filter((group) => group.userIds.includes(user.id));
+                  const displayName = user.realname || user.username || `UID ${user.id}`;
+                  return (
+                    <View key={user.id} style={[styles.userRow, batchMode && isSelected && styles.userRowSelected]}>
+                      <TouchableOpacity style={styles.userMain} onPress={() => toggleUser(user)} disabled={busy} activeOpacity={0.7}>
+                        {batchMode ? (
+                          <Ionicons
+                            name={isSelected ? 'checkbox' : 'square-outline'}
+                            size={22}
+                            color={isSelected ? '#2ecc71' : '#b2c0c6'}
+                            style={{ marginRight: 10 }}
+                          />
+                        ) : null}
+                        <View style={styles.avatar}>
+                          <Text style={styles.avatarText}>{(user.realname || user.username || '?').slice(0, 1)}</Text>
+                        </View>
+                        <View style={{ flex: 1, marginLeft: 12 }}>
+                          <Text style={styles.userName} numberOfLines={1}>{user.realname || '未填写姓名'}</Text>
+                          <Text style={styles.userSub} numberOfLines={1}>
+                            {user.username ? `学号 ${user.username} · ` : ''}UID {user.id}
+                          </Text>
+                          {userGroups.length > 0 ? (
+                            <View style={styles.tags}>
+                              {userGroups.map((group) => (
+                                <Text key={group.name} style={styles.tag}>{group.name}</Text>
+                              ))}
+                            </View>
+                          ) : null}
+                        </View>
+                      </TouchableOpacity>
+
+                      {!batchMode ? (
+                        <View style={styles.userActions}>
+                          <TouchableOpacity
+                            style={styles.quickSignBtn}
+                            disabled={busy}
+                            onPress={() => {
+                              const action = mode === 'out' ? '签退' : '签到';
+                              Alert.alert(`确认${action}`, `确定为 ${displayName} ${action}吗？`, [
+                                { text: '取消', style: 'cancel' },
+                                { text: `确认${action}`, onPress: () => submitSign({ mid: user.id, signMode: mode, label: displayName }) },
+                              ]);
+                            }}
+                            activeOpacity={0.8}
+                          >
+                            <Text style={styles.quickSignText}>{mode === 'out' ? '签退' : '签到'}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={styles.iconBtn} onPress={() => setQrUser(user)} disabled={busy} accessibilityLabel="查看身份码">
+                            <Ionicons name="qr-code-outline" size={18} color="#2ecc71" />
+                          </TouchableOpacity>
+                          <TouchableOpacity style={styles.iconBtn} onPress={() => handleRemove(user)} disabled={busy} accessibilityLabel="移除用户">
+                            <Ionicons name="trash-outline" size={17} color="#e74c3c" />
+                          </TouchableOpacity>
+                        </View>
+                      ) : null}
                     </View>
-                    <View style={{ flex: 1, marginLeft: 12 }}>
-                      <Text style={styles.userName}>{user.realname || '未填写姓名'}</Text>
-                      <Text style={styles.userSub}>{user.username ? `学号 ${user.username}` : '无学号'}</Text>
-                      <Text style={styles.userSub}>UID {user.id}</Text>
-                      <View style={styles.tags}>{groups.filter((group) => group.userIds.includes(user.id)).map((group) => <Text key={group.name} style={styles.tag}>{group.name}</Text>)}</View>
-                    </View>
-                    {!batchMode ? <Ionicons name="qr-code-outline" size={18} color="#0f8f58" /> : null}
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.removeBtn} onPress={() => handleRemove(user)} disabled={busy} accessibilityLabel="移除用户">
-                    <Ionicons name="trash-outline" size={16} color="#e74c3c" />
-                  </TouchableOpacity>
-                </View>
-              ))}
+                  );
+                })
+              )}
+
               {batchMode ? (
-                <TouchableOpacity style={[styles.primaryBtn, styles.exportButton, (!selectedIds.size || busy) && { opacity: 0.5 }]} disabled={!selectedIds.size || busy} onPress={confirmBatch} activeOpacity={0.8}>
+                <TouchableOpacity
+                  style={[styles.primaryBtn, styles.exportButton, (!selectedIds.size || busy) && { opacity: 0.5 }]}
+                  disabled={!selectedIds.size || busy}
+                  onPress={confirmBatch}
+                  activeOpacity={0.8}
+                >
                   {busy ? <ActivityIndicator color="white" /> : null}
-                  <Text style={styles.primaryBtnText}>{batchProgress ? `处理中 ${batchProgress.done}/${batchProgress.total}` : `批量${mode === 'out' ? '签退' : '签到'} · ${selectedIds.size} 人`}</Text>
+                  <Text style={styles.primaryBtnText}>
+                    {batchProgress ? `处理中 ${batchProgress.done}/${batchProgress.total}` : `批量${mode === 'out' ? '签退' : '签到'} · ${selectedIds.size} 人`}
+                  </Text>
                 </TouchableOpacity>
               ) : null}
             </View>
-          </Animated.View>
+          ) : null}
         </View>
 
         <Text style={styles.footerHint}>批量处理遇到失败会继续，完成后显示成功用户和失败原因。</Text>
@@ -1103,38 +1233,49 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 8,
   },
-  smallBtnText: { color: '#27ae60', fontSize: 13, fontWeight: '700' },
-  importRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  smallBtnActive: { backgroundColor: '#20323a' },
+  smallBtnText: { color: '#2ecc71', fontSize: 13, fontWeight: '700' },
+  smallBtnTextActive: { color: 'white' },
+  importRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
   importBtn: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
     backgroundColor: '#f4f8f7',
-    borderRadius: 14,
-    paddingVertical: 12,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
   },
-  importText: { fontSize: 13, fontWeight: '700', color: '#34495e' },
+  importText: { fontSize: 12, fontWeight: '700', color: '#2c3e50' },
+  bookSection: { marginTop: 12 },
+  groupFilterRow: { gap: 8, paddingVertical: 2, marginBottom: 10 },
+  groupChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: '#eaf1ef' },
+  groupChipActive: { backgroundColor: '#20323a' },
+  groupChipText: { fontSize: 12, fontWeight: '700', color: '#6c8188' },
+  groupChipTextActive: { color: 'white' },
+  batchLeftActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   selfRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     marginTop: 8,
-    minHeight: 44,
+    minHeight: 40,
     paddingHorizontal: 2,
   },
   selfText: { fontSize: 12, color: '#e67e22', fontWeight: '600', flex: 1 },
-  emptyText: { fontSize: 12, color: '#92a2a9', lineHeight: 19, marginTop: 14 },
+  emptyText: { fontSize: 12, color: '#92a2a9', lineHeight: 19, marginTop: 14, textAlign: 'center' },
   userRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: '#eef3f1',
-    marginTop: 12,
-    paddingTop: 12,
+    backgroundColor: '#f8fbfa',
+    borderRadius: 14,
+    padding: 10,
+    marginTop: 10,
   },
+  userRowSelected: { backgroundColor: '#e8f8f0' },
   userMain: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   avatar: {
     width: 38,
@@ -1144,13 +1285,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { color: '#27ae60', fontWeight: '800', fontSize: 16 },
+  avatarText: { color: '#2ecc71', fontWeight: '800', fontSize: 16 },
   userName: { fontSize: 15, fontWeight: '700', color: '#2c3e50' },
-  userSub: { fontSize: 12, color: '#92a2a9', marginTop: 4, lineHeight: 18 },
+  userSub: { fontSize: 12, color: '#92a2a9', marginTop: 2, lineHeight: 17 },
+  userActions: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 8 },
+  quickSignBtn: { backgroundColor: '#2ecc71', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
+  quickSignText: { color: 'white', fontSize: 12, fontWeight: '700' },
+  iconBtn: { padding: 6, alignItems: 'center', justifyContent: 'center' },
   removeBtn: { padding: 10, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   footerHint: { fontSize: 12, color: '#a6b4ba', textAlign: 'center', lineHeight: 17 },
-  bookBody: { overflow: 'hidden' },
-  bookBodyContent: { position: 'absolute', width: '100%' },
   groupBar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   groupSelector: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 12, backgroundColor: '#e8f8f0', borderRadius: 12 },
   groupSelectorText: { flex: 1, fontSize: 13, color: '#0f8f58', fontWeight: '600' },

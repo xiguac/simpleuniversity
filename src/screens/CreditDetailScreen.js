@@ -37,7 +37,7 @@ function fmtTime(item) {
 }
 
 export default function CreditDetailScreen({ route }) {
-  const { ids = EMPTY_IDS, kind = 'activity', year = 0, title = '学分明细' } = route.params || {};
+  const { ids = EMPTY_IDS, kind = 'activity', year = 0, puType = 0, creditCategoryId = null, title = '学分明细' } = route.params || {};
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   const { authFetchJson } = useAuth();
@@ -93,6 +93,8 @@ export default function CreditDetailScreen({ route }) {
           limit: 20,
           ids: numericIds,
           year,
+          puType,
+          creditCategoryId,
         });
         if (requestId !== requestRef.current) return;
         if (json?.code === 0) {

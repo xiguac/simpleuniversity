@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { buildPuHeaders } from '../api/puApi';
+import { fetchPersonalCredit } from '../api/puExtra';
 import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -26,6 +27,10 @@ export default function ProfileScreen() {
   const { authFetchJson } = useAuth();
   const [userInfo, setUserInfo] = useState(null);
   const [creditData, setCreditData] = useState({ totalCredit: '0.00', cx: '100%' });
+  const [laborSummary, setLaborSummary] = useState(null);
+  const [laborAttempt, setLaborAttempt] = useState(0);
+  const token = userInfo?.token;
+  const sid = userInfo?.baseUserInfo?.sid;
 
   useEffect(() => {
     const loadData = async () => {
@@ -59,6 +64,35 @@ export default function ProfileScreen() {
     loadData();
   }, [authFetchJson]);
 
+  useEffect(() => {
+    if (!token || sid == null) return undefined;
+
+    let active = true;
+    setLaborSummary(null);
+    (async () => {
+      try {
+        const response = await fetchPersonalCredit(authFetchJson, token, sid);
+        if (response?.code !== 0 || !response.data) {
+          throw new Error(response?.message || response?.msg || '加载失败');
+        }
+        const { showLabor, creditLabor } = response.data;
+        if (active && Number(showLabor) === 1) {
+          const score = Number(creditLabor);
+          setLaborSummary({
+            value: creditLabor != null && creditLabor !== '' && Number.isFinite(score)
+              ? score.toFixed(2)
+              : '暂无成绩',
+          });
+        }
+      } catch (error) {
+        if (active && error.code !== 'AUTH_EXPIRED') {
+          setLaborSummary({ error: true });
+        }
+      }
+    })();
+    return () => { active = false; };
+  }, [authFetchJson, laborAttempt, sid, token]);
+
   if (!userInfo) {
     return (
       <View style={styles.center}>
@@ -86,22 +120,44 @@ export default function ProfileScreen() {
 
         <View style={styles.row}>
           <TouchableOpacity
-            style={styles.smallCard}
+            style={[styles.smallCard, laborSummary && styles.smallCardCompact]}
             activeOpacity={0.7}
-            onPress={() => navigation.navigate('Credit')}
+            onPress={() => navigation.navigate('Credit', { puType: 0, title: '实践学分' })}
           >
             <GlassFill radius={20} />
             <View style={styles.smallCardHeader}>
               <Text style={styles.cardLabel}>实践学分</Text>
               <Ionicons name="chevron-forward" size={14} color="#b2c0c6" />
             </View>
-            <Text style={styles.cardValue}>{creditData.totalCredit}</Text>
+            <Text style={[styles.cardValue, laborSummary && styles.cardValueCompact]}>{creditData.totalCredit}</Text>
           </TouchableOpacity>
-          <View style={styles.smallCard}>
+          <View style={[styles.smallCard, laborSummary && styles.smallCardCompact]}>
             <GlassFill radius={20} />
             <Text style={styles.cardLabel}>诚信度</Text>
-            <Text style={[styles.cardValue, { color: '#3498db' }]}>{creditData.cx}</Text>
+            <Text style={[styles.cardValue, laborSummary && styles.cardValueCompact, { color: '#3498db' }]}>{creditData.cx}</Text>
           </View>
+          {laborSummary ? (
+            <TouchableOpacity
+              style={[styles.smallCard, styles.smallCardCompact]}
+              activeOpacity={0.7}
+              onPress={() => {
+                if (laborSummary.error) {
+                  setLaborAttempt((value) => value + 1);
+                } else {
+                  navigation.navigate('Credit', { puType: 1, title: '劳育成绩' });
+                }
+              }}
+            >
+              <GlassFill radius={20} />
+              <View style={styles.smallCardHeader}>
+                <Text style={styles.cardLabel}>劳育成绩</Text>
+                <Ionicons name="chevron-forward" size={14} color="#b2c0c6" />
+              </View>
+              <Text style={[styles.cardValue, styles.cardValueCompact, laborSummary.error && styles.laborRetryText]}>
+                {laborSummary.error ? '重试' : laborSummary.value}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         <TouchableOpacity style={styles.listCard} activeOpacity={0.7} onPress={() => navigation.navigate('MyActivities')}>
@@ -198,9 +254,11 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 2,
   },
+  smallCardCompact: { marginHorizontal: 5, paddingHorizontal: 8, paddingVertical: 20 },
   smallCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cardLabel: { color: '#95a5a6', fontSize: 14, marginBottom: 8 },
+  cardLabel: { color: '#95a5a6', fontSize: 13, marginBottom: 8 },
   cardValue: { fontSize: 22, fontWeight: 'bold', color: '#2ecc71' },
+  cardValueCompact: { fontSize: 19 },
   listCard: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -215,7 +273,11 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 2,
   },
-  listLeft: { flexDirection: 'row', alignItems: 'center' },
+  laborLabel: { flexShrink: 1 },
+  laborValue: { flexShrink: 1, color: '#2ecc71', fontSize: 20, fontWeight: '800', textAlign: 'right' },
+  laborRetry: { justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 6 },
+  laborRetryText: { color: '#2ecc71', fontSize: 14, fontWeight: '700' },
+  listLeft: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   listIconBg: { width: 36, height: 36, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 15 },
   listCardText: { fontSize: 16, fontWeight: '600', color: '#2c3e50' },
   listCardSub: { fontSize: 12, color: '#95a5a6', marginTop: 2 },

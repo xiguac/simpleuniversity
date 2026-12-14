@@ -230,7 +230,19 @@ export default function ActivityScreen({ navigation }) {
 
   const header = (
     <View style={styles.headerBlock}>
-      <Text style={styles.pageTitle}>发现活动</Text>
+      <View style={styles.titleRow}>
+        <Text accessibilityRole="header" style={styles.pageTitle}>发现活动</Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          activeOpacity={0.75}
+          style={styles.recognitionLink}
+          onPress={() => navigation.navigate('CreditRecognition')}
+        >
+          <GlassFill radius={14} />
+          <Ionicons name="ribbon-outline" size={16} color="#2ecc71" />
+          <Text style={styles.recognitionLabel}>学分认定</Text>
+        </TouchableOpacity>
+      </View>
       <View style={styles.searchBox}>
         <GlassFill radius={18} />
         <Ionicons name="search" size={18} color="#8da0a9" />
@@ -327,7 +339,10 @@ const styles = StyleSheet.create({
   listPadding: { padding: 15, paddingBottom: 128 },
   searchContent: { padding: 15, paddingBottom: 128 },
   headerBlock: { marginBottom: 18 },
-  pageTitle: { fontSize: 28, fontWeight: '800', color: '#20323a', marginBottom: 14 },
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 14 },
+  pageTitle: { fontSize: 28, fontWeight: '800', color: '#20323a' },
+  recognitionLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: nativeGlass ? 'rgba(255,255,255,0.45)' : 'white', shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
+  recognitionLabel: { color: '#20323a', fontSize: 13, fontWeight: '700' },
   searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: nativeGlass ? 'rgba(255,255,255,0.45)' : 'white', borderRadius: 18, paddingHorizontal: 14, minHeight: 52, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
   searchInput: { flex: 1, marginLeft: 10, fontSize: 15, color: '#22343c' },
   searchAction: { marginLeft: 10, backgroundColor: '#2ecc71', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
