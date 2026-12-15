@@ -1,10 +1,21 @@
-name: Build Android APK (Unsigned)
+name: Build & Release Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      sign_release:
+        description: '使用 release 环境证书签名（需维护者审批）'
+        type: boolean
+        default: false
+      release_tag:
+        description: '可选：发布到指定 GitHub Release 标签（如 v1.0.3，需同时勾选签名）'
+        type: string
+        required: false
+        default: ''
 
 jobs:
   build:
+    name: Build Unsigned APK
     runs-on: ubuntu-latest
 
     steps:
@@ -48,4 +59,73 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: android-unsigned-apk
-          path: android/app/build/outputs/**/*.apk
+          path: android/app/build/outputs/apk/release/*.apk
+
+  sign-and-release:
+    name: Sign & Publish Release APK
+    needs: build
+    if: inputs.sign_release == true
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-unsigned-apk
+          path: unsigned
+
+      - name: Decode keystore and sign APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -e
+          UNSIGNED_APK=$(find unsigned -name "*.apk" | head -n 1)
+          test -n "$UNSIGNED_APK"
+
+          BUILD_TOOLS=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
+          echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > release.jks
+
+          TAG_NAME="${INPUT_RELEASE_TAG:-${GITHUB_REF_NAME:-manual}}"
+          SIGNED_APK="SimpleUniversity-${TAG_NAME}.apk"
+
+          "$BUILD_TOOLS/zipalign" -v -p 4 "$UNSIGNED_APK" aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks release.jks \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+            --key-pass "env:ANDROID_KEY_PASSWORD" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$SIGNED_APK" \
+            aligned.apk
+
+          "$BUILD_TOOLS/apksigner" verify --verbose "$SIGNED_APK"
+          rm -f release.jks aligned.apk
+          echo "SIGNED_APK=$SIGNED_APK" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-signed-apk
+          path: ${{ env.SIGNED_APK }}
+
+      - name: Publish GitHub Release
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$SIGNED_APK" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" "$SIGNED_APK" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$RELEASE_TAG" \
+              --generate-notes
+          fi

@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,28 +10,25 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useHeaderHeight } from '@react-navigation/elements';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { buildPuHeaders } from '../api/puApi';
 import GlassFill, { nativeGlass } from '../ui/GlassFill';
+import CachedImage from '../components/CachedImage';
 
-const IMAGE_HEADERS = { Referer: 'https://class.pocketuni.net/', 'User-Agent': 'Mozilla/5.0' };
+const UniversalImage = CachedImage;
 
-const UniversalImage = ({ uri, style }) => {
-  if (Platform.OS === 'web') {
-    return <img src={uri} style={{ ...style, objectFit: 'cover' }} referrerPolicy="no-referrer" alt="" />;
-  }
-  return <Image source={{ uri, headers: IMAGE_HEADERS }} style={style} resizeMode="cover" />;
-};
-
-export default function ActivityDetailScreen({ route }) {
+export default function ActivityDetailScreen({ route, navigation }) {
   const { activityId, previewItem } = route.params;
   const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
+  const [currentUid, setCurrentUid] = useState(null);
   const { authFetchJson } = useAuth();
 
   useEffect(() => {
@@ -39,10 +36,11 @@ export default function ActivityDetailScreen({ route }) {
       try {
         const savedUser = await AsyncStorage.getItem('user_data');
         const { token, baseUserInfo } = JSON.parse(savedUser);
+        setCurrentUid(baseUserInfo?.id != null ? String(baseUserInfo.id) : null);
         const json = await authFetchJson('https://apis.pocketuni.net/apis/activity/info', {
           method: 'POST',
           headers: buildPuHeaders(token, baseUserInfo.sid),
-          body: JSON.stringify({ id: activityId }),
+          body: JSON.stringify({ id: Number(activityId) }),
         });
         if (json.code === 0) {
           setDetail(json.data);
@@ -245,12 +243,61 @@ export default function ActivityDetailScreen({ route }) {
               <Text style={styles.sectionTitle}>活动简介</Text>
               <Text style={styles.description}>{detail.baseInfo.description || '暂无内容'}</Text>
             </View>
+
+            <View style={styles.manageCard}>
+              <GlassFill radius={20} isInteractive={false} />
+              <Text style={styles.manageCardTitle}>活动管理</Text>
+              <View style={styles.manageGrid}>
+                <TouchableOpacity
+                  style={styles.manageBtn}
+                  onPress={() => navigation.navigate('MemberManage', {
+                    activityId: detail.baseInfo.id ?? activityId,
+                    activityName: detail.baseInfo.name,
+                  })}
+                >
+                  <Ionicons name="people-outline" size={16} color="#0f8f58" />
+                  <Text style={styles.manageBtnText}>
+                    {currentUid && String(detail.baseInfo.creatorUID) === currentUid ? '成员 / 审核' : '成员管理'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.manageBtn, { backgroundColor: '#eef8ff' }]}
+                  onPress={() => navigation.navigate('ActivityPartialEdit', {
+                    activityId: detail.baseInfo.id ?? activityId,
+                    activityName: detail.baseInfo.name,
+                  })}
+                >
+                  <Ionicons name="time-outline" size={16} color="#2980b9" />
+                  <Text style={[styles.manageBtnText, { color: '#2980b9' }]}>修改时间</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.manageBtn, { backgroundColor: '#fff3e0' }]}
+                  onPress={() => navigation.navigate('ActivityApplyFinish', {
+                    activityId: detail.baseInfo.id ?? activityId,
+                    activityName: detail.baseInfo.name,
+                  })}
+                >
+                  <Ionicons name="checkmark-done-outline" size={16} color="#d67b14" />
+                  <Text style={[styles.manageBtnText, { color: '#d67b14' }]}>申请完结</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.manageBtn, { backgroundColor: '#f2f0fa' }]}
+                  onPress={() => navigation.navigate('ActivityFinishView', {
+                    activityId: detail.baseInfo.id ?? activityId,
+                    activityName: detail.baseInfo.name,
+                  })}
+                >
+                  <Ionicons name="document-text-outline" size={16} color="#6b5ce7" />
+                  <Text style={[styles.manageBtnText, { color: '#6b5ce7' }]}>完结查看</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
           </>
         ) : null}
       </ScrollView>
 
       {detail ? (
-        <View style={styles.bottomBar}>
+        <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           <GlassFill isInteractive={false} />
           <TouchableOpacity
             style={[styles.joinBtn, isJoined && styles.cancelBtn, !isJoined && (isEnded || isFull) && styles.joinBtnDisabled]}
@@ -320,16 +367,42 @@ const styles = StyleSheet.create({
   infoLabel: { fontSize: 12, color: '#95a5a6', marginBottom: 4 },
   infoVal: { fontSize: 15, color: '#34495e', fontWeight: '500', lineHeight: 22 },
   descSection: { marginTop: 25, paddingHorizontal: 5 },
+  manageCard: {
+    marginTop: 20,
+    backgroundColor: nativeGlass ? 'rgba(255,255,255,0.45)' : 'white',
+    borderRadius: 20,
+    padding: 16,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  manageCardTitle: { fontSize: 15, fontWeight: '800', color: '#2c3e50', marginBottom: 12 },
+  manageGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  manageBtn: {
+    flexBasis: '46%',
+    flexGrow: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: '#e8f8f0',
+  },
+  manageBtnText: { fontSize: 13, fontWeight: '700', color: '#0f8f58' },
   sectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#2c3e50', marginBottom: 12 },
   description: { fontSize: 15, color: '#7f8c8d', lineHeight: 26 },
   bottomBar: {
     position: 'absolute',
     bottom: 0,
     width: '100%',
-    backgroundColor: nativeGlass ? 'rgba(255,255,255,0.35)' : 'white',
-    padding: 20,
-    paddingBottom: Platform.OS === 'ios' ? 35 : 20,
-    elevation: 20,
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#e5ecef',
   },
   joinBtn: { backgroundColor: '#2ecc71', borderRadius: 18, padding: 18, alignItems: 'center' },
   joinBtnDisabled: { backgroundColor: '#bdc3c7' },

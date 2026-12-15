@@ -2,20 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { buildPuHeaders } from '../api/puApi';
 import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useAuth } from '../context/AuthContext';
 import GlassFill, { nativeGlass } from '../ui/GlassFill';
+import CachedImage from '../components/CachedImage';
 
-const IMAGE_HEADERS = { Referer: 'https://class.pocketuni.net/', 'User-Agent': 'Mozilla/5.0' };
-
-const UniversalImage = ({ uri, style }) => {
-  if (Platform.OS === 'web') {
-    return <img src={uri} style={{ ...style, objectFit: 'cover' }} referrerPolicy="no-referrer" alt="logo" />;
-  }
-  const { Image } = require('react-native');
-  return <Image source={{ uri, headers: IMAGE_HEADERS }} style={style} />;
-};
+const UniversalImage = CachedImage;
 
 function TribeCard({ item, navigation }) {
   return (

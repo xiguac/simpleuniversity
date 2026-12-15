@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { buildPuHeaders } from '../api/puApi';
 import {
   ActivityIndicator,
@@ -11,16 +11,15 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useActivityOverlay } from '../context/ActivityOverlayContext';
 import GlassFill, { nativeGlass } from '../ui/GlassFill';
+import CachedImage from '../components/CachedImage';
 import { fetchActivityDetail } from '../api/puExtra';
-
-const IMAGE_HEADERS = { Referer: 'https://class.pocketuni.net/', 'User-Agent': 'Mozilla/5.0' };
 
 const TABS = [
   { key: 'joined', label: '已报名', type: 2 },
@@ -28,12 +27,7 @@ const TABS = [
   { key: 'rejected', label: '未通过', type: 3 },
 ];
 
-const UniversalImage = ({ uri, style }) => {
-  if (Platform.OS === 'web') {
-    return <img src={uri} style={{ ...style, objectFit: 'cover' }} referrerPolicy="no-referrer" alt="" />;
-  }
-  return <Image source={{ uri, headers: IMAGE_HEADERS }} style={style} resizeMode="cover" />;
-};
+const UniversalImage = CachedImage;
 
 function measureRef(ref) {
   return new Promise((resolve) => {

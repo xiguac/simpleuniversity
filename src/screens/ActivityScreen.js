@@ -1,4 +1,4 @@
-﻿import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { buildPuHeaders } from '../api/puApi';
 import {
   ActivityIndicator,
@@ -14,25 +14,20 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useActivityOverlay } from '../context/ActivityOverlayContext';
 import GlassFill, { nativeGlass } from '../ui/GlassFill';
-
-const IMAGE_HEADERS = { Referer: 'https://class.pocketuni.net/', 'User-Agent': 'Mozilla/5.0' };
+import CachedImage from '../components/CachedImage';
+import { checkManagePermissions } from '../api/puManage';
 
 function normalizeId(value) {
   return `${value ?? ''}`;
 }
 
-const UniversalImage = ({ uri, style }) => {
-  if (Platform.OS === 'web') {
-    return <img src={uri} style={{ ...style, objectFit: 'cover' }} referrerPolicy="no-referrer" alt="" />;
-  }
-  return <Image source={{ uri, headers: IMAGE_HEADERS }} style={style} resizeMode="cover" />;
-};
+const UniversalImage = CachedImage;
 
 function measureRef(ref) {
   return new Promise((resolve) => {
@@ -112,6 +107,7 @@ export default function ActivityScreen({ navigation }) {
   const [activityResults, setActivityResults] = useState([]);
   const [tribeResults, setTribeResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [canManageActivity, setCanManageActivity] = useState(false);
   const refreshingRef = useRef(false);
   const loadingMoreRef = useRef(false);
   const { authFetchJson } = useAuth();
@@ -155,8 +151,10 @@ export default function ActivityScreen({ navigation }) {
           return true;
         });
         if (isRefresh) {
-          setActivities(dedupe(resJson.data.list));
+          const fresh = dedupe(resJson.data.list);
+          setActivities(fresh);
           setPage(1);
+          AsyncStorage.setItem('su_home_activities_v1', JSON.stringify(fresh)).catch(() => {});
         } else {
           setActivities((prev) => dedupe([...prev, ...resJson.data.list]));
           setPage(pageNum);
@@ -223,7 +221,33 @@ export default function ActivityScreen({ navigation }) {
   };
 
   useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem('su_home_activities_v1')
+      .then((raw) => {
+        if (!active || !raw) return;
+        const cached = JSON.parse(raw);
+        if (Array.isArray(cached) && cached.length > 0) {
+          setActivities((prev) => (prev.length === 0 ? cached : prev));
+        }
+      })
+      .catch(() => {});
+
     fetchActivities(1, true);
+    (async () => {
+      try {
+        const savedUser = await AsyncStorage.getItem('user_data');
+        if (!savedUser || !active) return;
+        const { token, baseUserInfo } = JSON.parse(savedUser);
+        if (!token || baseUserInfo?.sid == null) return;
+        const perm = await checkManagePermissions(authFetchJson, token, baseUserInfo.sid);
+        if (active) setCanManageActivity(Boolean(perm?.canCreate));
+      } catch (_) {
+        if (active) setCanManageActivity(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const isSearchingMode = submittedQuery.length > 0;
@@ -232,16 +256,18 @@ export default function ActivityScreen({ navigation }) {
     <View style={styles.headerBlock}>
       <View style={styles.titleRow}>
         <Text accessibilityRole="header" style={styles.pageTitle}>发现活动</Text>
-        <TouchableOpacity
-          accessibilityRole="button"
-          activeOpacity={0.75}
-          style={styles.recognitionLink}
-          onPress={() => navigation.navigate('CreditRecognition')}
-        >
-          <GlassFill radius={14} />
-          <Ionicons name="ribbon-outline" size={16} color="#2ecc71" />
-          <Text style={styles.recognitionLabel}>学分认定</Text>
-        </TouchableOpacity>
+        {canManageActivity ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            activeOpacity={0.75}
+            style={styles.recognitionLink}
+            onPress={() => navigation.navigate('ActivityManage')}
+          >
+            <GlassFill radius={14} />
+            <Ionicons name="briefcase-outline" size={16} color="#0f8f58" />
+            <Text style={styles.recognitionLabel}>活动管理</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
       <View style={styles.searchBox}>
         <GlassFill radius={18} />

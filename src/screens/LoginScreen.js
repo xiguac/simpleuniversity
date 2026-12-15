@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,18 +13,21 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import GlassFill, { nativeGlass } from '../ui/GlassFill';
+import CachedImage from '../components/CachedImage';
+import { useAuth } from '../context/AuthContext';
 
 // 记住登录信息的存储键
 // 原生端使用系统安全存储，Web 仅保存于当前浏览器本地。
 const REMEMBER_KEY = 'su_login_remember';
 
-export default function LoginScreen({ onLogin }) {
+export default function LoginScreen({ onLogin, isAddingAccount = false, onCancel }) {
   const insets = useSafeAreaInsets();
+  const { savedAccounts, switchAccount } = useAuth();
   const [schools, setSchools] = useState([]);
   const [filteredSchools, setFilteredSchools] = useState([]);
   const [selectedSchool, setSelectedSchool] = useState(null);
@@ -34,10 +37,11 @@ export default function LoginScreen({ onLogin }) {
   const [password, setPassword] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isFetchingSchools, setIsFetchingSchools] = useState(true);
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(isAddingAccount);
+  const [switchingId, setSwitchingId] = useState('');
 
   useEffect(() => {
-    // 恢复当前设备上记住的登录信息。
+    // 恢复当前设备上记住的登录信息；添加新账号模式仅预选学校，方便输入新学号。
     (async () => {
       try {
         const raw = await (Platform.OS === 'web'
@@ -50,18 +54,20 @@ export default function LoginScreen({ onLogin }) {
         if (saved.school?.go_id) {
           setSelectedSchool(saved.school);
         }
-        if (saved.username) {
-          setUsername(saved.username);
+        if (!isAddingAccount) {
+          if (saved.username) {
+            setUsername(saved.username);
+          }
+          if (saved.password) {
+            setPassword(saved.password);
+          }
+          setRememberMe(true);
         }
-        if (saved.password) {
-          setPassword(saved.password);
-        }
-        setRememberMe(true);
       } catch (error) {
         console.error('Failed to restore login info:', error);
       }
     })();
-  }, []);
+  }, [isAddingAccount]);
 
   useEffect(() => {
     fetch('https://pocketuni.net/index.php?app=api&mod=Sitelist&act=getSchools')
@@ -146,7 +152,8 @@ export default function LoginScreen({ onLogin }) {
           console.error('Failed to save login info:', storeError);
           Alert.alert('保存失败', '无法保存本地登录凭据，下次打开时需要重新输入');
         }
-        onLogin(resJson.data);
+        const credentials = rememberMe ? { school: selectedSchool, username, password } : null;
+        await onLogin(resJson.data, credentials);
       } else {
         Alert.alert('登录失败', resJson.message || '账号或密码错误');
       }
@@ -173,8 +180,16 @@ export default function LoginScreen({ onLogin }) {
         >
         <View style={styles.loginCard}>
           <GlassFill radius={30} />
-          <Text style={styles.loginHeader}>简校园</Text>
-          <Text style={styles.loginSubHeader}>Simple University</Text>
+          {isAddingAccount && onCancel ? (
+            <TouchableOpacity style={styles.backRow} activeOpacity={0.7} onPress={onCancel}>
+              <Ionicons name="arrow-back" size={18} color="#2c3e50" />
+              <Text style={styles.backText}>返回</Text>
+            </TouchableOpacity>
+          ) : null}
+          <Text style={styles.loginHeader}>{isAddingAccount ? '添加账号' : '简校园'}</Text>
+          <Text style={styles.loginSubHeader}>
+            {isAddingAccount ? '登录新账号后将自动保存并切换' : 'Simple University'}
+          </Text>
 
           <TouchableOpacity style={styles.inputBox} activeOpacity={0.7} onPress={() => setModalVisible(true)}>
             <Text style={{ color: selectedSchool ? '#333' : '#999', flex: 1, fontSize: 16 }}>
@@ -219,8 +234,47 @@ export default function LoginScreen({ onLogin }) {
             onPress={executeLogin}
             disabled={isLoggingIn}
           >
-            {isLoggingIn ? <ActivityIndicator color="white" /> : <Text style={styles.loginBtnText}>立即登录</Text>}
+            {isLoggingIn ? (
+              <ActivityIndicator color="white" />
+            ) : (
+              <Text style={styles.loginBtnText}>{isAddingAccount ? '登录并切换' : '立即登录'}</Text>
+            )}
           </TouchableOpacity>
+
+          {!isAddingAccount && savedAccounts.length > 0 ? (
+            <View style={styles.savedSection}>
+              <Text style={styles.savedTitle}>已保存账号（点击直接进入）</Text>
+              {savedAccounts.map((acc) => (
+                <TouchableOpacity
+                  key={acc.id}
+                  style={styles.savedRow}
+                  activeOpacity={0.78}
+                  disabled={Boolean(switchingId)}
+                  onPress={async () => {
+                    setSwitchingId(acc.id);
+                    try {
+                      await switchAccount(acc);
+                    } finally {
+                      setSwitchingId('');
+                    }
+                  }}
+                >
+                  <CachedImage uri={acc.avatar} style={styles.savedAvatar} />
+                  <View style={styles.savedInfo}>
+                    <Text style={styles.savedName} numberOfLines={1}>{acc.realname}</Text>
+                    <Text style={styles.savedMeta} numberOfLines={1}>
+                      {acc.school}{acc.username ? ` · ${acc.username}` : ''}
+                    </Text>
+                  </View>
+                  {switchingId === acc.id ? (
+                    <ActivityIndicator size="small" color="#0f8f58" />
+                  ) : (
+                    <Ionicons name="chevron-forward" size={16} color="#9aa7b0" />
+                  )}
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : null}
         </View>
 
         {modalVisible && (
@@ -427,5 +481,62 @@ const styles = StyleSheet.create({
     marginTop: 40,
     color: '#bdc3c7',
     fontSize: 16,
+  },
+  backRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    marginBottom: 10,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  backText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2c3e50',
+  },
+  savedSection: {
+    marginTop: 22,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#edf1f4',
+    gap: 8,
+  },
+  savedTitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#7f8c8d',
+    marginBottom: 4,
+  },
+  savedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 10,
+    borderRadius: 14,
+    backgroundColor: '#f6f8fa',
+    borderWidth: 1,
+    borderColor: '#edf1f4',
+  },
+  savedAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#e6ecef',
+    marginRight: 10,
+  },
+  savedInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  savedName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#20323a',
+  },
+  savedMeta: {
+    fontSize: 12,
+    color: '#73848d',
+    marginTop: 2,
   },
 });

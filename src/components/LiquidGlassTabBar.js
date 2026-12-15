@@ -1,7 +1,7 @@
-﻿import React from 'react';
+import React from 'react';
 import { AccessibilityInfo, DynamicColorIOS, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const TRACK_STYLE = { style: 'regular', animate: true, animationDuration: 0.2 };

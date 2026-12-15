@@ -1,29 +1,58 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Platform, StyleSheet, ToastAndroid, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { Ionicons } from '@expo/vector-icons';
-import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import LoginScreen from './src/screens/LoginScreen';
 import ActivityScreen from './src/screens/ActivityScreen';
-import QRScreen from './src/screens/QRScreen';
-import ProfileScreen from './src/screens/ProfileScreen';
-import TribeListScreen from './src/screens/TribeListScreen';
-import TribeDetailScreen from './src/screens/TribeDetailScreen';
-import ActivityDetailScreen from './src/screens/ActivityDetailScreen';
-import MyActivitiesScreen from './src/screens/MyActivitiesScreen';
-import StaffSignScreen from './src/screens/StaffSignScreen';
-import CreditScreen from './src/screens/CreditScreen';
-import CreditDetailScreen from './src/screens/CreditDetailScreen';
-import CreditRecognitionScreen, { CreditRecognitionDetailScreen } from './src/screens/CreditRecognitionScreen';
 import LiquidGlassTabBar from './src/LiquidGlassTabBarV2';
 import AppAlert from './src/components/AppAlert';
+import UpdateChecker from './src/components/UpdateChecker';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { ActivityOverlayProvider, ActivityNavigationBridge } from './src/context/ActivityOverlayContext';
+
+function LazyFallback() {
+  return (
+    <View style={styles.center}>
+      <ActivityIndicator size="large" color="#0f8f58" />
+    </View>
+  );
+}
+
+function withLazy(loader) {
+  const LazyComp = lazy(loader);
+  return function LazyScreen(props) {
+    return (
+      <Suspense fallback={<LazyFallback />}>
+        <LazyComp {...props} />
+      </Suspense>
+    );
+  };
+}
+
+const QRScreen = withLazy(() => import('./src/screens/QRScreen'));
+const ProfileScreen = withLazy(() => import('./src/screens/ProfileScreen'));
+const TribeListScreen = withLazy(() => import('./src/screens/TribeListScreen'));
+const TribeDetailScreen = withLazy(() => import('./src/screens/TribeDetailScreen'));
+const ActivityDetailScreen = withLazy(() => import('./src/screens/ActivityDetailScreen'));
+const MyActivitiesScreen = withLazy(() => import('./src/screens/MyActivitiesScreen'));
+const StaffSignScreen = withLazy(() => import('./src/screens/StaffSignScreen'));
+const CreditScreen = withLazy(() => import('./src/screens/CreditScreen'));
+const CreditDetailScreen = withLazy(() => import('./src/screens/CreditDetailScreen'));
+const CreditRecognitionScreen = withLazy(() => import('./src/screens/CreditRecognitionScreen'));
+const CreditRecognitionDetailScreen = withLazy(() =>
+  import('./src/screens/CreditRecognitionScreen').then((m) => ({ default: m.CreditRecognitionDetailScreen }))
+);
+const MemberManageScreen = withLazy(() => import('./src/screens/MemberManageScreen'));
+const ActivityFinishViewScreen = withLazy(() => import('./src/screens/ActivityFinishViewScreen'));
+const ActivityManageScreen = withLazy(() => import('./src/screens/ActivityManageScreen'));
+const CreateActivityScreen = withLazy(() => import('./src/screens/CreateActivityScreen'));
+const ActivityPartialEditScreen = withLazy(() => import('./src/screens/ActivityPartialEditScreen'));
+const ActivityApplyFinishScreen = withLazy(() => import('./src/screens/ActivityApplyFinishScreen'));
 
 const Tab = createBottomTabNavigator();
 // native-stack：页面切换和手势由原生（react-native-screens）驱动，
@@ -125,20 +154,26 @@ class GlobalErrorBoundary extends React.Component {
 }
 
 function LiquidGlassHeaderBackground() {
-  if (Platform.OS === 'ios' && isGlassEffectAPIAvailable()) {
-    return (
-      <GlassView
-        style={StyleSheet.absoluteFill}
-        glassEffectStyle="regular"
-        tintColor="rgba(244,247,246,0.82)"
-      />
-    );
-  }
   return <View style={[StyleSheet.absoluteFill, { backgroundColor: '#f4f7f6ee' }]} />;
 }
 
+function AddAccountScreen({ navigation }) {
+  const { completeLogin } = useAuth();
+  return (
+    <LoginScreen
+      isAddingAccount
+      onCancel={() => {
+        if (navigation.canGoBack()) navigation.goBack();
+      }}
+      onLogin={async (loginResponse, credentials) => {
+        await completeLogin(loginResponse, credentials);
+      }}
+    />
+  );
+}
+
 function AppShell() {
-  const { isLoggedIn, setIsLoggedIn } = useAuth();
+  const { isLoggedIn, setIsLoggedIn, accountKey, completeLogin } = useAuth();
   const [loading, setLoading] = useState(true);
   const navigationRef = useRef(null);
 
@@ -155,17 +190,9 @@ function AppShell() {
     })();
   }, [setIsLoggedIn]);
 
-  const handleLogin = async (loginResponse) => {
+  const handleLogin = async (loginResponse, credentials) => {
     try {
-      const { oauth_token, oauth_token_secret } = loginResponse.oldUserInfo;
-      const profileUrl =
-        `https://pocketuni.net/index.php?app=api&mod=User&act=selfhome&oauth_token=${oauth_token}&oauth_token_secret=${oauth_token_secret}`;
-      const profileRes = await fetch(profileUrl);
-      const profileText = await profileRes.text();
-      const profileData = JSON.parse(profileText);
-      const fullUserData = { ...loginResponse, fullProfile: profileData };
-      await AsyncStorage.setItem('user_data', JSON.stringify(fullUserData));
-      setIsLoggedIn(true);
+      await completeLogin(loginResponse, credentials);
     } catch (error) {
       console.error(error);
     }
@@ -186,6 +213,7 @@ function AppShell() {
         <ActivityNavigationBridge />
         {isLoggedIn ? (
           <Stack.Navigator
+            key={`account-stack-${accountKey}`}
             screenOptions={{
               headerTintColor: '#20323a',
               headerBackTitle: '返回',
@@ -208,6 +236,13 @@ function AppShell() {
             <Stack.Screen name="CreditDetail" component={CreditDetailScreen} options={{ title: '学分明细' }} />
             <Stack.Screen name="CreditRecognition" component={CreditRecognitionScreen} options={{ title: '学分认定' }} />
             <Stack.Screen name="CreditRecognitionDetail" component={CreditRecognitionDetailScreen} options={{ title: '认定详情' }} />
+            <Stack.Screen name="ActivityManage" component={ActivityManageScreen} options={{ title: '活动管理中心' }} />
+            <Stack.Screen name="CreateActivity" component={CreateActivityScreen} options={{ title: '发起活动' }} />
+            <Stack.Screen name="ActivityPartialEdit" component={ActivityPartialEditScreen} options={{ title: '修改活动时间' }} />
+            <Stack.Screen name="ActivityApplyFinish" component={ActivityApplyFinishScreen} options={{ title: '申请完结' }} />
+            <Stack.Screen name="MemberManage" component={MemberManageScreen} options={{ title: '成员与审核' }} />
+            <Stack.Screen name="ActivityFinishView" component={ActivityFinishViewScreen} options={{ title: '完结查看' }} />
+            <Stack.Screen name="AddAccount" component={AddAccountScreen} options={{ title: '添加账号', headerShown: false }} />
           </Stack.Navigator>
         ) : (
           <LoginScreen onLogin={handleLogin} />
@@ -230,10 +265,31 @@ export default function App() {
     }
     meta.setAttribute('content', viewportContent);
 
+    let refMeta = document.querySelector('meta[name="referrer"]');
+    if (!refMeta) {
+      refMeta = document.createElement('meta');
+      refMeta.name = 'referrer';
+      document.head.appendChild(refMeta);
+    }
+    refMeta.setAttribute('content', 'no-referrer');
+
     const prevHtmlTouchAction = document.documentElement.style.touchAction;
     const prevBodyTouchAction = document.body.style.touchAction;
-    document.documentElement.style.touchAction = 'pan-x pan-y';
-    document.body.style.touchAction = 'pan-x pan-y';
+    const prevHtmlOverflowX = document.documentElement.style.overflowX;
+    const prevBodyOverflowX = document.body.style.overflowX;
+    document.documentElement.style.touchAction = 'pan-y';
+    document.body.style.touchAction = 'pan-y';
+    document.documentElement.style.overflowX = 'hidden';
+    document.body.style.overflowX = 'hidden';
+
+    let lockStyle = document.getElementById('su-scroll-lock');
+    if (!lockStyle) {
+      lockStyle = document.createElement('style');
+      lockStyle.id = 'su-scroll-lock';
+      lockStyle.textContent =
+        'html,body,#root{overflow-x:hidden!important;overscroll-behavior-x:none!important;touch-action:pan-y!important;max-width:100vw!important;}';
+      document.head.appendChild(lockStyle);
+    }
 
     const preventGesture = (event) => event.preventDefault();
     const preventPinch = (event) => {
@@ -242,20 +298,32 @@ export default function App() {
     const preventWheelZoom = (event) => {
       if (event.ctrlKey || event.metaKey) event.preventDefault();
     };
+    let lastTouchEnd = 0;
+    const preventDoubleTapZoom = (event) => {
+      const now = Date.now();
+      if (now - lastTouchEnd <= 300) {
+        event.preventDefault();
+      }
+      lastTouchEnd = now;
+    };
 
     document.addEventListener('gesturestart', preventGesture, { passive: false });
     document.addEventListener('gesturechange', preventGesture, { passive: false });
     document.addEventListener('gestureend', preventGesture, { passive: false });
     document.addEventListener('touchmove', preventPinch, { passive: false });
+    document.addEventListener('touchend', preventDoubleTapZoom, { passive: false });
     window.addEventListener('wheel', preventWheelZoom, { passive: false });
 
     return () => {
       document.documentElement.style.touchAction = prevHtmlTouchAction;
       document.body.style.touchAction = prevBodyTouchAction;
+      document.documentElement.style.overflowX = prevHtmlOverflowX;
+      document.body.style.overflowX = prevBodyOverflowX;
       document.removeEventListener('gesturestart', preventGesture);
       document.removeEventListener('gesturechange', preventGesture);
       document.removeEventListener('gestureend', preventGesture);
       document.removeEventListener('touchmove', preventPinch);
+      document.removeEventListener('touchend', preventDoubleTapZoom);
       window.removeEventListener('wheel', preventWheelZoom);
     };
   }, []);
@@ -266,6 +334,7 @@ export default function App() {
         <AuthProvider>
           <AppShell />
         </AuthProvider>
+        <UpdateChecker />
         <AppAlert />
       </GlobalErrorBoundary>
     </SafeAreaProvider>

@@ -2,14 +2,19 @@ name: Build iOS IPA (Unsigned)
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/ios-build.yml'
+    inputs:
+      release_tag:
+        description: '可选：发布到指定 GitHub Release 标签（如 v1.0.3）'
+        type: string
+        required: false
+        default: ''
 
 jobs:
   build:
     runs-on: macos-latest
     timeout-minutes: 90
+    permissions:
+      contents: write
 
     env:
       CI: 1
@@ -91,15 +96,36 @@ jobs:
             DEVELOPMENT_TEAM=""
 
       - name: Create IPA artifact (unsigned)
+        env:
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           cd ios/build
-          rm -rf Payload app-unsigned.ipa
+          rm -rf Payload app-unsigned.ipa SimpleUniversity-*.ipa
           mkdir -p Payload
           cp -R "${IOS_SCHEME}.xcarchive/Products/Applications"/*.app Payload/
-          /usr/bin/zip -r app-unsigned.ipa Payload
+          TAG_NAME="${INPUT_RELEASE_TAG:-${GITHUB_RUN_NUMBER}}"
+          IPA_NAME="SimpleUniversity-${TAG_NAME}-unsigned.ipa"
+          /usr/bin/zip -r "$IPA_NAME" Payload
+          echo "IPA_PATH=ios/build/$IPA_NAME" >> "$GITHUB_ENV"
+          echo "IPA_NAME=$IPA_NAME" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
           name: ios-unsigned-ipa-${{ github.run_number }}
-          path: ios/build/app-unsigned.ipa
+          path: ${{ env.IPA_PATH }}
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$IPA_PATH" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" "$IPA_PATH" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$RELEASE_TAG" \
+              --generate-notes
+          fi

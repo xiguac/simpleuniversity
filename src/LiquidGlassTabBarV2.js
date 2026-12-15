@@ -1,19 +1,16 @@
 import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { GlassContainer, GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
-import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-// iOS 底部导航：一个椭圆形灰白底框 + 三个等宽按钮
-// iOS 26+ 使用 expo-glass-effect 液态玻璃（GlassContainer 聚合三个 GlassView）；
-// 其余平台回退为纯 View 实现，视觉一致。
-const nativeGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
+const BAR_HEIGHT = 64;
+const MAX_WIDTH = 360;
 
-const BAR_HEIGHT = 72;
-const BAR_WIDTH = '86%';
-const MAX_WIDTH = 380;
-
-const ICONS = ['calendar-outline', 'qr-code-outline', 'person-outline'];
+const ICON_PAIRS = [
+  { active: 'calendar', inactive: 'calendar-outline' },
+  { active: 'qr-code', inactive: 'qr-code-outline' },
+  { active: 'person', inactive: 'person-outline' },
+];
 
 export default function LiquidGlassTabBar({ state, descriptors, navigation }) {
   const insets = useSafeAreaInsets();
@@ -26,58 +23,45 @@ export default function LiquidGlassTabBar({ state, descriptors, navigation }) {
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.wrapper, { paddingBottom: Math.max(insets.bottom, 10) }]}
+      style={[styles.wrapper, { paddingBottom: Math.max(insets.bottom, 12) }]}
     >
-      {/* 椭圆形灰白底框：与玻璃铝片坐标完全对齐 */}
-      <View style={styles.base}>
-        <View style={[styles.bar, nativeGlass ? styles.barGlass : styles.barPlain]}>
-          {state.routes.map((route, index) => {
-            const isFocused = state.index === index;
-            const item = (
-              <Pressable
-                onPress={() => {
-                  const event = navigation.emit({
-                    type: 'tabPress',
-                    target: route.key,
-                    canPreventDefault: true,
-                  });
-                  if (!isFocused && !event.defaultPrevented) {
-                    navigation.navigate(route.name);
-                  }
-                }}
-                style={({ pressed }) => [styles.cell, pressed && styles.cellPressed]}
-              >
-                <Ionicons
-                  name={ICONS[index] || 'ellipse-outline'}
-                  size={22}
-                  color={isFocused ? '#0f5c3f' : '#667981'}
-                />
-                <Text style={[styles.label, isFocused ? styles.labelOn : styles.labelOff]}>
-                  {label(route)}
-                </Text>
-              </Pressable>
-            );
+      <View style={styles.bar}>
+        {state.routes.map((route, index) => {
+          const isFocused = state.index === index;
+          const pair = ICON_PAIRS[index] || { active: 'ellipse', inactive: 'ellipse-outline' };
 
-            if (!nativeGlass) {
-              return <View key={route.key} style={styles.cellWrap}>{item}</View>;
-            }
-            return (
-              <GlassView
-                key={route.key}
-                isInteractive
-                colorScheme="light"
-                glassEffectStyle={
-                  isFocused
-                    ? { style: 'clear', animate: true, animationDuration: 0.35 }
-                    : { style: 'none', animate: true, animationDuration: 0.35 }
+          return (
+            <Pressable
+              key={route.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isFocused }}
+              onPress={() => {
+                const event = navigation.emit({
+                  type: 'tabPress',
+                  target: route.key,
+                  canPreventDefault: true,
+                });
+                if (!isFocused && !event.defaultPrevented) {
+                  navigation.navigate(route.name);
                 }
-                style={styles.cellWrap}
-              >
-                {item}
-              </GlassView>
-            );
-          })}
-        </View>
+              }}
+              style={({ pressed }) => [
+                styles.cell,
+                isFocused && styles.cellActive,
+                pressed && !isFocused && styles.cellPressed,
+              ]}
+            >
+              <Ionicons
+                name={isFocused ? pair.active : pair.inactive}
+                size={21}
+                color={isFocused ? '#0f8f58' : '#73848d'}
+              />
+              <Text style={[styles.label, isFocused ? styles.labelOn : styles.labelOff]} numberOfLines={1}>
+                {label(route)}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
@@ -90,65 +74,49 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     alignItems: 'center',
-  },
-  // 椭圆形框的定位容器，垫底与玻璃条共用同一坐标
-  base: {
-    width: BAR_WIDTH,
-    maxWidth: MAX_WIDTH,
-    height: BAR_HEIGHT,
-    borderRadius: 999,
-    alignItems: 'stretch',
+    paddingHorizontal: 18,
   },
   bar: {
-    flex: 1,
+    width: '100%',
+    maxWidth: MAX_WIDTH,
+    height: BAR_HEIGHT,
     flexDirection: 'row',
-    alignItems: 'stretch',
+    alignItems: 'center',
+    padding: 5,
+    gap: 4,
     borderRadius: 999,
-    overflow: 'hidden',
-  },
-  // 非玻璃（Android / 低版本 iOS）：灰白色实底椭圆框
-  barPlain: {
-    backgroundColor: 'rgba(255,255,255,0.94)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(220,233,226,0.9)',
-    shadowColor: '#6cab88',
-    shadowOpacity: 0.18,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 14,
-  },
-  // 玻璃版本：框体直接带白色底，三个玻璃按钮浮在其上
-  barGlass: {
-    backgroundColor: 'rgba(255,255,255,0.92)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(214,228,221,0.9)',
-    shadowColor: '#6cab88',
-    shadowOpacity: 0.2,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
-  },
-  cellWrap: {
-    flex: 1,
-    borderRadius: 999,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e4eee8',
+    shadowColor: '#1f4b38',
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
   },
   cell: {
     flex: 1,
+    height: '100%',
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
+    gap: 2,
+  },
+  cellActive: {
+    backgroundColor: '#e8f8f0',
   },
   cellPressed: {
-    backgroundColor: 'rgba(15,92,63,0.06)',
+    backgroundColor: '#f3f7f5',
   },
   label: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
+    letterSpacing: 0.2,
   },
   labelOn: {
-    color: '#0f5c3f',
+    color: '#0f8f58',
   },
   labelOff: {
-    color: '#667981',
+    color: '#73848d',
   },
 });

@@ -2,33 +2,25 @@ import React, { useEffect, useState } from 'react';
 import { buildPuHeaders } from '../api/puApi';
 import { fetchPersonalCredit } from '../api/puExtra';
 import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import GlassFill, { nativeGlass } from '../ui/GlassFill';
+import CachedImage from '../components/CachedImage';
+import AccountSwitcherModal from '../components/AccountSwitcherModal';
 
-const IMAGE_HEADERS = {
-  Referer: 'https://class.pocketuni.net/',
-  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-};
-
-const UniversalImage = ({ uri, style }) => {
-  if (Platform.OS === 'web') {
-    return <img src={uri} style={{ ...style, objectFit: 'cover' }} referrerPolicy="no-referrer" alt="avatar" />;
-  }
-  const { Image } = require('react-native');
-  return <Image source={{ uri, headers: IMAGE_HEADERS }} style={style} resizeMode="cover" />;
-};
+const UniversalImage = CachedImage;
 
 export default function ProfileScreen() {
   const navigation = useNavigation();
-  const { authFetchJson } = useAuth();
+  const { authFetchJson, savedAccounts } = useAuth();
   const [userInfo, setUserInfo] = useState(null);
   const [creditData, setCreditData] = useState({ totalCredit: '0.00', cx: '100%' });
   const [laborSummary, setLaborSummary] = useState(null);
   const [laborAttempt, setLaborAttempt] = useState(0);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const token = userInfo?.token;
   const sid = userInfo?.baseUserInfo?.sid;
 
@@ -113,9 +105,19 @@ export default function ProfileScreen() {
           <GlassFill radius={25} />
           <UniversalImage uri={avatarUrl} style={styles.avatarImage} />
           <View style={styles.userTextContent}>
-            <Text style={styles.userName}>{userInfo.fullProfile?.realname || '未登录'}</Text>
-            <Text style={styles.schoolName}>{userInfo.fullProfile?.school || '未知学校'}</Text>
+            <Text style={styles.userName} numberOfLines={1}>{userInfo.fullProfile?.realname || '未登录'}</Text>
+            <Text style={styles.schoolName} numberOfLines={1}>{userInfo.fullProfile?.school || '未知学校'}</Text>
           </View>
+          <TouchableOpacity
+            style={styles.switchPill}
+            activeOpacity={0.78}
+            onPress={() => setSwitcherOpen(true)}
+          >
+            <Ionicons name="swap-horizontal-outline" size={15} color="#0f8f58" />
+            <Text style={styles.switchPillText}>
+              切换{savedAccounts.length > 1 ? `(${savedAccounts.length})` : ''}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         <View style={styles.row}>
@@ -196,6 +198,20 @@ export default function ProfileScreen() {
           <Ionicons name="chevron-forward" size={18} color="#ccc" />
         </TouchableOpacity>
 
+        <TouchableOpacity style={styles.listCard} activeOpacity={0.7} onPress={() => navigation.navigate('CreditRecognition')}>
+          <GlassFill radius={20} />
+          <View style={styles.listLeft}>
+            <View style={[styles.listIconBg, { backgroundColor: '#e8f8f0' }]}>
+              <Ionicons name="ribbon-outline" size={20} color="#0f8f58" />
+            </View>
+            <View>
+              <Text style={styles.listCardText}>学分认定</Text>
+              <Text style={styles.listCardSub}>学分认定申请与进度查询</Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#ccc" />
+        </TouchableOpacity>
+
         <TouchableOpacity
           style={styles.listCard}
           activeOpacity={0.7}
@@ -214,6 +230,11 @@ export default function ProfileScreen() {
           <Ionicons name="open-outline" size={18} color="#ccc" />
         </TouchableOpacity>
       </ScrollView>
+      <AccountSwitcherModal
+        visible={switcherOpen}
+        onClose={() => setSwitcherOpen(false)}
+        onAddAccount={() => navigation.navigate('AddAccount')}
+      />
     </SafeAreaView>
   );
 }
@@ -237,7 +258,22 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   avatarImage: { width: 74, height: 74, borderRadius: 37, marginRight: 20, backgroundColor: '#f0f0f0' },
-  userTextContent: { flex: 1, justifyContent: 'center' },
+  userTextContent: { flex: 1, justifyContent: 'center', minWidth: 0 },
+  switchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#e8f7ef',
+    marginLeft: 8,
+  },
+  switchPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0f8f58',
+  },
   userName: { fontSize: 22, fontWeight: 'bold', color: '#2c3e50', marginBottom: 4 },
   schoolName: { color: '#7f8c8d', fontSize: 14 },
   row: { flexDirection: 'row', paddingHorizontal: 10, marginTop: 10, marginBottom: 12 },

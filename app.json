@@ -2,7 +2,7 @@
   "expo": {
     "name": "简校园",
     "slug": "SimpleUniversity",
-    "version": "1.0.0",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./icon.png",
     "userInterfaceStyle": "light",
@@ -19,6 +19,7 @@
     },
     "android": {
       "package": "io.github.xiguac.android.simpleuniversity",
+      "versionCode": 3,
       "icon": "./icon.png"
     },
     "web": {

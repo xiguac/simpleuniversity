@@ -13,20 +13,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '../context/AuthContext';
 import { useActivityOverlay } from '../context/ActivityOverlayContext';
 import { buildPuHeaders } from '../api/puApi';
 import GlassFill, { nativeGlass } from '../ui/GlassFill';
+import CachedImage from '../components/CachedImage';
 
-const IMAGE_HEADERS = { Referer: 'https://class.pocketuni.net/', 'User-Agent': 'Mozilla/5.0' };
-
-const UniversalImage = ({ uri, style, radius = 10 }) => {
-  if (Platform.OS === 'web') {
-    return <img src={uri} style={{ ...style, borderRadius: radius, objectFit: 'cover' }} referrerPolicy="no-referrer" alt="img" />;
-  }
-  return <Image source={{ uri, headers: IMAGE_HEADERS }} style={[style, { borderRadius: radius }]} resizeMode="cover" />;
-};
+const UniversalImage = ({ uri, style, radius = 10 }) => (
+  <CachedImage uri={uri} style={style} radius={radius} />
+);
 
 function measureRef(ref) {
   return new Promise((resolve) => {
@@ -184,8 +180,11 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     padding: 12,
     borderWidth: 1,
-    borderColor: nativeGlass ? 'rgba(255,255,255,0.6)' : '#f1f2f6',
-    elevation: Platform.OS === 'android' ? 0 : 2,
+    borderColor: '#f1f2f6',
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
     overflow: 'hidden',
   },
   eventLogo: { width: 90, height: 90, flexShrink: 0 },
