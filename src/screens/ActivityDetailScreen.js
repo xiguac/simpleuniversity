@@ -36,7 +36,8 @@ export default function ActivityDetailScreen({ route, navigation }) {
       try {
         const savedUser = await AsyncStorage.getItem('user_data');
         const { token, baseUserInfo } = JSON.parse(savedUser);
-        setCurrentUid(baseUserInfo?.id != null ? String(baseUserInfo.id) : null);
+        const uidVal = baseUserInfo?.id ?? baseUserInfo?.uid;
+        setCurrentUid(uidVal != null ? String(uidVal) : null);
         const json = await authFetchJson('https://apis.pocketuni.net/apis/activity/info', {
           method: 'POST',
           headers: buildPuHeaders(token, baseUserInfo.sid),
@@ -244,54 +245,58 @@ export default function ActivityDetailScreen({ route, navigation }) {
               <Text style={styles.description}>{detail.baseInfo.description || '暂无内容'}</Text>
             </View>
 
-            <View style={styles.manageCard}>
-              <GlassFill radius={20} isInteractive={false} />
-              <Text style={styles.manageCardTitle}>活动管理</Text>
-              <View style={styles.manageGrid}>
-                <TouchableOpacity
-                  style={styles.manageBtn}
-                  onPress={() => navigation.navigate('MemberManage', {
-                    activityId: detail.baseInfo.id ?? activityId,
-                    activityName: detail.baseInfo.name,
-                  })}
-                >
-                  <Ionicons name="people-outline" size={16} color="#0f8f58" />
-                  <Text style={styles.manageBtnText}>
-                    {currentUid && String(detail.baseInfo.creatorUID) === currentUid ? '成员 / 审核' : '成员管理'}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.manageBtn, { backgroundColor: '#eef8ff' }]}
-                  onPress={() => navigation.navigate('ActivityPartialEdit', {
-                    activityId: detail.baseInfo.id ?? activityId,
-                    activityName: detail.baseInfo.name,
-                  })}
-                >
-                  <Ionicons name="time-outline" size={16} color="#2980b9" />
-                  <Text style={[styles.manageBtnText, { color: '#2980b9' }]}>修改时间</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.manageBtn, { backgroundColor: '#fff3e0' }]}
-                  onPress={() => navigation.navigate('ActivityApplyFinish', {
-                    activityId: detail.baseInfo.id ?? activityId,
-                    activityName: detail.baseInfo.name,
-                  })}
-                >
-                  <Ionicons name="checkmark-done-outline" size={16} color="#d67b14" />
-                  <Text style={[styles.manageBtnText, { color: '#d67b14' }]}>申请完结</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.manageBtn, { backgroundColor: '#f2f0fa' }]}
-                  onPress={() => navigation.navigate('ActivityFinishView', {
-                    activityId: detail.baseInfo.id ?? activityId,
-                    activityName: detail.baseInfo.name,
-                  })}
-                >
-                  <Ionicons name="document-text-outline" size={16} color="#6b5ce7" />
-                  <Text style={[styles.manageBtnText, { color: '#6b5ce7' }]}>完结查看</Text>
-                </TouchableOpacity>
+            {currentUid && detail.baseInfo?.creatorUID != null && String(detail.baseInfo.creatorUID) === currentUid ? (
+              <View style={styles.manageCard}>
+                <GlassFill radius={20} isInteractive={false} />
+                <Text style={styles.manageCardTitle}>活动管理</Text>
+                <View style={styles.manageGrid}>
+                  <TouchableOpacity
+                    style={styles.manageBtn}
+                    onPress={() => navigation.navigate('MemberManage', {
+                      activityId: detail.baseInfo.id ?? activityId,
+                      activityName: detail.baseInfo.name,
+                    })}
+                  >
+                    <Ionicons name="people-outline" size={16} color="#0f8f58" />
+                    <Text style={styles.manageBtnText}>成员 / 审核</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.manageBtn, { backgroundColor: '#eef8ff' }]}
+                    onPress={() => navigation.navigate('ActivityPartialEdit', {
+                      activityId: detail.baseInfo.id ?? activityId,
+                      activityName: detail.baseInfo.name,
+                    })}
+                  >
+                    <Ionicons name="time-outline" size={16} color="#2980b9" />
+                    <Text style={[styles.manageBtnText, { color: '#2980b9' }]}>修改时间</Text>
+                  </TouchableOpacity>
+                  {Number(detail.baseInfo?.status) === 5 ||
+                  String(detail.baseInfo?.statusName || '').includes('已完结') ? (
+                    <TouchableOpacity
+                      style={[styles.manageBtn, { backgroundColor: '#f2f0fa' }]}
+                      onPress={() => navigation.navigate('ActivityFinishView', {
+                        activityId: detail.baseInfo.id ?? activityId,
+                        activityName: detail.baseInfo.name,
+                      })}
+                    >
+                      <Ionicons name="document-text-outline" size={16} color="#6b5ce7" />
+                      <Text style={[styles.manageBtnText, { color: '#6b5ce7' }]}>完结记录</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      style={[styles.manageBtn, { backgroundColor: '#fff3e0' }]}
+                      onPress={() => navigation.navigate('ActivityApplyFinish', {
+                        activityId: detail.baseInfo.id ?? activityId,
+                        activityName: detail.baseInfo.name,
+                      })}
+                    >
+                      <Ionicons name="checkmark-done-outline" size={16} color="#d67b14" />
+                      <Text style={[styles.manageBtnText, { color: '#d67b14' }]}>申请完结</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
-            </View>
+            ) : null}
           </>
         ) : null}
       </ScrollView>
