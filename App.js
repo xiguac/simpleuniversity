@@ -53,6 +53,7 @@ const ActivityManageScreen = withLazy(() => import('./src/screens/ActivityManage
 const CreateActivityScreen = withLazy(() => import('./src/screens/CreateActivityScreen'));
 const ActivityPartialEditScreen = withLazy(() => import('./src/screens/ActivityPartialEditScreen'));
 const ActivityApplyFinishScreen = withLazy(() => import('./src/screens/ActivityApplyFinishScreen'));
+const AboutScreen = withLazy(() => import('./src/screens/AboutScreen'));
 
 const Tab = createBottomTabNavigator();
 // native-stack：页面切换和手势由原生（react-native-screens）驱动，
@@ -242,6 +243,7 @@ function AppShell() {
             <Stack.Screen name="ActivityApplyFinish" component={ActivityApplyFinishScreen} options={{ title: '申请完结' }} />
             <Stack.Screen name="MemberManage" component={MemberManageScreen} options={{ title: '成员与审核' }} />
             <Stack.Screen name="ActivityFinishView" component={ActivityFinishViewScreen} options={{ title: '完结查看' }} />
+            <Stack.Screen name="About" component={AboutScreen} options={{ title: '关于' }} />
             <Stack.Screen name="AddAccount" component={AddAccountScreen} options={{ title: '添加账号', headerShown: false }} />
           </Stack.Navigator>
         ) : (

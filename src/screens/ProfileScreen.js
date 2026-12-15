@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { buildPuHeaders } from '../api/puApi';
 import { fetchPersonalCredit } from '../api/puExtra';
-import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
@@ -215,19 +215,16 @@ export default function ProfileScreen() {
         <TouchableOpacity
           style={styles.listCard}
           activeOpacity={0.7}
-          onPress={() => Linking.openURL('https://github.com/xiguac/simpleuniversity')}
+          onPress={() => navigation.navigate('About')}
         >
           <GlassFill radius={20} />
           <View style={styles.listLeft}>
             <View style={[styles.listIconBg, { backgroundColor: '#f2f0fa' }]}>
-              <Ionicons name="logo-github" size={20} color="#7d6ee0" />
+              <Ionicons name="information-circle-outline" size={20} color="#7d6ee0" />
             </View>
-            <View>
-              <Text style={styles.listCardText}>开源地址</Text>
-              <Text style={styles.listCardSub}>xiguac/simpleuniversity</Text>
-            </View>
+            <Text style={styles.listCardText}>关于</Text>
           </View>
-          <Ionicons name="open-outline" size={18} color="#ccc" />
+          <Ionicons name="chevron-forward" size={18} color="#ccc" />
         </TouchableOpacity>
       </ScrollView>
       <AccountSwitcherModal
