@@ -47,9 +47,7 @@
         {
           "backgroundColor": "#f4f7f6",
           "android": {
-            "drawable": {
-              "icon": "./assets/splash-empty.xml"
-            }
+            "drawable": { "icon": "./assets/splash-empty.xml" }
           }
         }
       ]
